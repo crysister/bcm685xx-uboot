@@ -65,14 +65,24 @@ static const struct {
 	{ "frwk2",   18, true },
 };
 
-/* Front-panel 6-LED order for chasing marquee (all active LOW on &gpio0). */
+/*
+ * Front-panel LEDs used for the chasing marquee (all active LOW).
+ * TEWA-1108V has six gpio0 pins; HG5382A3 only exposes POWER (GPIO51) and
+ * USB2 (GPIO55) as plain GPIOs (the rest are LED-controller bits), so its
+ * marquee alternates between these two.
+ */
 static const unsigned int tewa_chase_leds[] = {
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	TEWA_GPIO_LED_POWER,
+	TEWA_GPIO_LED_USB2,
+#else
 	TEWA_GPIO_LED_POWER,
 	TEWA_GPIO_LED_PON,
 	TEWA_GPIO_LED_LOS,
 	TEWA_GPIO_LED_WAN,
 	TEWA_GPIO_LED_VOIP1,
 	TEWA_GPIO_LED_LAN5,
+#endif
 };
 
 static enum tewa_led_state tewa_led_cur = TEWA_LED_OFF;
@@ -299,9 +309,13 @@ void tewa_led_apply(enum tewa_led_state state)
 		tewa_led_set_all(true);
 		break;
 	case TEWA_LED_FAILED:
-		/* Error: red LOS rapid blink only. */
+		/* Error: rapid blink on the error LED only. */
 		tewa_led_set_all(false);
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		tewa_led_set(TEWA_GPIO_LED_USB2, true);
+#else
 		tewa_led_set(TEWA_GPIO_LED_LOS, true);
+#endif
 		break;
 	}
 }
@@ -355,7 +369,11 @@ void tewa_led_poll(void)
 			return;
 		tewa_led_ts = get_timer(0);
 		tewa_led_phase = !tewa_led_phase;
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		tewa_led_set(TEWA_GPIO_LED_USB2, tewa_led_phase);
+#else
 		tewa_led_set(TEWA_GPIO_LED_LOS, tewa_led_phase);
+#endif
 		break;
 	default:
 		return;

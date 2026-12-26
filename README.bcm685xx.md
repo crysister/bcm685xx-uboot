@@ -21,14 +21,28 @@ Custom second-stage U-Boot 2026.07 tree for **Broadcom BCM685xx** (`BCM68560_B1`
   - 64 KiB fixed-layout `factory` NVMEM validator & MAC provisioning.
 - `dts/upstream/src/arm64/broadcom/bcmbca/bcm685xx-eth.dtsi`:
   Shared BCM685xx XRDP Ethernet DT node (`compatible = "brcm,bcm685xx-eth"`).
-- Board profiles: `configs/tewa_1108v_defconfig`, `dts/upstream/src/arm64/broadcom/bcmbca/tewa-1108v.dts`.
+- Board profiles:
+  - `configs/tewa_1108v_defconfig`, `dts/upstream/src/arm64/broadcom/bcmbca/tewa-1108v.dts`
+    (Tianyi TEWA-1108V, 2.5G Motorcomm YT8821C + 3x1G EGPHY)
+  - `configs/fiberhome_hg5382a3_defconfig`,
+    `dts/upstream/src/arm64/broadcom/bcmbca/hg5382a3.dts`
+    (FiberHome HG5382A3 / 968560REF, 2.5G Realtek RTL8221B-VB-CG Clause-45
+    PHY with 2500base-x SerDes option + 3x1G EGPHY, UX3361 BOSA, no Wi-Fi /
+    no voice).  The board shares the TEWA-1108V dual-boot / Web Recovery
+    code path; its 2.5G PHY is handled by a Clause-45 RTL8221B backend in
+    `bcm685xx_eth_hw.c` (MDIO5 C45 access, reset on GPIO 13).
 
 ## Build
 
 ```sh
 CROSS_COMPILE=/path/to/aarch64-openwrt-linux-
+# TEWA-1108V
 make O=build ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" tewa_1108v_defconfig
 make O=build ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" -j$(nproc)
+
+# FiberHome HG5382A3
+make O=build-hg ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" fiberhome_hg5382a3_defconfig
+make O=build-hg ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" -j$(nproc)
 ```
 
 Output binary: `build/u-boot.bin`.

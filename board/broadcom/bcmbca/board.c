@@ -48,6 +48,12 @@ int board_init(void)
 {
 #ifdef CONFIG_BCM6856
 	static const unsigned int tewa_gpio_pins[] = {
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		TEWA_GPIO_LED_POWER,
+		TEWA_GPIO_LED_USB2,
+		TEWA_GPIO_YT8821_RST,
+		TEWA_GPIO_BTN_RESET,
+#else
 		TEWA_GPIO_LED_VOIP1,
 		TEWA_GPIO_LED_LOS,
 		TEWA_GPIO_LED_LAN5,
@@ -56,10 +62,11 @@ int board_init(void)
 		TEWA_GPIO_LED_PON,
 		TEWA_GPIO_YT8821_RST,
 		TEWA_GPIO_BTN_RESET,
+#endif
 	};
 	int i;
 
-	/* External MDIO5 bus for YT8821C 2.5G PHY (MDC=60, MDIO=61, func 3). */
+	/* External MDIO5 bus for the 2.5G PHY (MDC=60, MDIO=61, func 3). */
 	bcm6856_set_pinmux(TEWA_PIN_MDIO5_MDC, BCM6856_PINMUX_MDIO5_FUNC);
 	bcm6856_set_pinmux(TEWA_PIN_MDIO5_MDIO, BCM6856_PINMUX_MDIO5_FUNC);
 
@@ -68,11 +75,15 @@ int board_init(void)
 
 	/* Front-panel LEDs are active LOW: Power ON (0), others OFF (1). */
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_POWER, false);
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	bcm6856_gpio_init_output(TEWA_GPIO_LED_USB2, true);
+#else
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_PON, true);
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_LOS, true);
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_WAN, true);
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_LAN5, true);
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_VOIP1, true);
+#endif
 
 	/* Reset button (GPIO 82) is an active-LOW input; allow pad settle. */
 	bcm6856_gpio_init_input(TEWA_GPIO_BTN_RESET);

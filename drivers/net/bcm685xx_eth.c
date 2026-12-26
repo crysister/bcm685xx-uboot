@@ -201,8 +201,13 @@ static int tewa_eth_probe(struct udevice *dev)
 	priv->bus = bus;
 	priv->phydev = NULL;
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	printf("%s: multi-port XRDP ready (port 5 2.5G RTL8221B + ports 0..2 1G EGPHY)\n",
+	       dev->name);
+#else
 	printf("%s: multi-port XRDP ready (port 5 2.5G YT8821C + ports 0..2 1G EGPHY)\n",
 	       dev->name);
+#endif
 	return 0;
 
 err_mdio_free:

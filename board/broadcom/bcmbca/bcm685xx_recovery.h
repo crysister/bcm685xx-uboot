@@ -20,6 +20,20 @@
 #define BCM6856_PINMUX_GPIO_FUNC	4U
 #define BCM6856_PINMUX_LOAD_CMD		0x21U
 
+/*
+ * Board-specific front-panel GPIOs.  Both supported boards are Broadcom
+ * BCM68560_B1 / BCM6856 based and share MDIO5 (pins 60/61) and the Reset
+ * button on GPIO 82 (gpio2 bit 18), but their front-panel LEDs differ.
+ */
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+/* FiberHome HG5382A3: POWER=GPIO51, USB2=GPIO55; the rest are LED-controller bits */
+#define TEWA_GPIO_LED_POWER		51U
+#define TEWA_GPIO_LED_USB2		55U
+#define TEWA_GPIO_YT8821_RST		13U	/* 2.5G RTL8221B reset */
+#define TEWA_PIN_MDIO5_MDC		60U
+#define TEWA_PIN_MDIO5_MDIO		61U
+#define TEWA_GPIO_BTN_RESET		82U
+#else
 /* Verified TEWA-1108V front-panel LEDs (&gpio0), YT8821C RST, MDIO5, and Reset button (&gpio2 bit 18) */
 #define TEWA_GPIO_LED_VOIP1		2U
 #define TEWA_GPIO_LED_LOS		13U
@@ -31,6 +45,7 @@
 #define TEWA_PIN_MDIO5_MDC		60U
 #define TEWA_PIN_MDIO5_MDIO		61U
 #define TEWA_GPIO_BTN_RESET		82U
+#endif
 
 /*
  * UBI partition & custom volume conventions.

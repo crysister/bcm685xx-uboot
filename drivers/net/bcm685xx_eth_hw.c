@@ -108,7 +108,11 @@ static u8 tewa_rx_idx;
 
 static bool tewa_wan_inited;
 static bool tewa_sgmii_ready;
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+static bool rtl8221b_present;
+#else
 static bool tewa_yt8821_present;
+#endif
 static int tewa_last_sgmii_speed;
 static u32 tewa_port_link_mask;
 static u8 tewa_port_link[TEWA_MAX_PORTS];
@@ -128,7 +132,11 @@ static const char *tewa_port_label(u32 port)
 {
 	switch (port) {
 	case 5:
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		return "eth0 2.5G RTL8221B";
+#else
 		return "eth0 2.5G YT8821C";
+#endif
 	case 2:
 		return "eth1 1G EGPHY3";
 	case 1:
@@ -356,12 +364,21 @@ static int tewa_xrdp_replay_log(void)
 	return -EINVAL;
 }
 
-static void tewa_mdio_cfg(u32 phy)
+/*
+ * MDIO5 controller setup.  c22 = true selects Clause-22 framing (BIT(0) of
+ * MDIO_CFG), false clears it for Clause-45 address/data cycles.
+ *
+ * Verified live on both boards: MdioMasterSelect(0xff85a068)=0 serves the
+ * internal EGPHY 1..3, SGMIIPLUS2 (6) and the external 2.5G PHY at addr 7
+ * (YT8821C on TEWA-1108V, RTL8221B on HG5382A3).
+ */
+static void tewa_mdio_cfg(u32 phy, bool c22)
 {
 	u32 v = REG32(TEWA_MDIO_CFG);
-	u32 lo = (v & 0xd00eU) | 1U | 0x20c0U;
+	u32 lo = (v & 0xd00eU) | 0x20c0U;
 
-	/* Verified on TEWA-1108V: MdioMasterSelect=0 serves EGPHY 1..3, SGMII 6, and YT8821C 7. */
+	if (c22)
+		lo |= 1U;
 	(void)phy;
 	REG32(TEWA_MDIO_MASTER) = 0;
 	(void)REG32(TEWA_MDIO_MASTER);
@@ -391,7 +408,7 @@ static int tewa_mdio_wr(u32 phy, u32 reg, u16 val)
 {
 	u32 cmd = 0x2400U | (reg & 0x1f) | ((phy & 0x1f) << 5);
 
-	tewa_mdio_cfg(phy);
+	tewa_mdio_cfg(phy, true);
 	REG32(TEWA_MDIO_CMD) = (cmd << 16) | val;
 	return tewa_mdio_wait(false);
 }
@@ -401,7 +418,7 @@ static int tewa_mdio_rd(u32 phy, u32 reg, u16 *val)
 	u32 cmd = 0x2800U | (reg & 0x1f) | ((phy & 0x1f) << 5);
 	int ret;
 
-	tewa_mdio_cfg(phy);
+	tewa_mdio_cfg(phy, true);
 	REG32(TEWA_MDIO_CMD) = (cmd << 16);
 	ret = tewa_mdio_wait(true);
 	if (ret)
@@ -409,6 +426,57 @@ static int tewa_mdio_rd(u32 phy, u32 reg, u16 *val)
 	*val = REG32(TEWA_MDIO_CMD) & 0xffff;
 	return 0;
 }
+
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+/*
+ * Clause-45 MDIO5 helpers (BCM6856 MDIO5 controller @ 0xff802060).
+ *
+ *   CMD = START_BUSY(29) | READ_FAIL(28) | OP[27:26] | PHY[25:21] |
+ *         DEVAD[20:16] | DATA/REG[15:0]
+ *   OP 0 = C45 address cycle  (DEVAD + 16-bit reg)
+ *   OP 1 = write              (DEVAD + data)
+ *   OP 2 = C22 read
+ *   OP 3 = C45 read           (DEVAD, data returned in [15:0])
+ */
+static int tewa_mdio_wr_c45(u32 phy, u32 devad, u32 reg, u16 val)
+{
+	tewa_mdio_cfg(phy, false);
+	REG32(TEWA_MDIO_CMD) = (1u << 29) | (0u << 26) |
+			       ((phy & 0x1fU) << 21) |
+			       ((devad & 0x1fU) << 16) | (reg & 0xffffU);
+	if (tewa_mdio_wait(false))
+		return -EIO;
+
+	tewa_mdio_cfg(phy, false);
+	REG32(TEWA_MDIO_CMD) = (1u << 29) | (1u << 26) |
+			       ((phy & 0x1fU) << 21) |
+			       ((devad & 0x1fU) << 16) | (val & 0xffffU);
+	return tewa_mdio_wait(false);
+}
+
+static int tewa_mdio_rd_c45(u32 phy, u32 devad, u32 reg, u16 *val)
+{
+	int ret;
+
+	tewa_mdio_cfg(phy, false);
+	REG32(TEWA_MDIO_CMD) = (1u << 29) | (0u << 26) |
+			       ((phy & 0x1fU) << 21) |
+			       ((devad & 0x1fU) << 16) | (reg & 0xffffU);
+	if (tewa_mdio_wait(false))
+		return -EIO;
+
+	tewa_mdio_cfg(phy, false);
+	REG32(TEWA_MDIO_CMD) = (1u << 29) | (3u << 26) |
+			       ((phy & 0x1fU) << 21) |
+			       ((devad & 0x1fU) << 16);
+	ret = tewa_mdio_wait(true);
+	if (ret)
+		return ret;
+	*val = REG32(TEWA_MDIO_CMD) & 0xffffU;
+	return 0;
+}
+
+#endif /* CONFIG_TARGET_FIBERHOME_HG5382A3 */
 
 static void tewa_egphy_power_init(void)
 {
@@ -664,6 +732,215 @@ static int tewa_sgmii_set_speed(int speed)
 	return ret;
 }
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+/*
+ * HG5382A3 2.5G PHY: Realtek RTL8221B-VB-CG on MDIO addr 7 (MDIO5 master 0),
+ * reset GPIO 13, SGMIIPLUS2 SerDes (MDIO addr 6) running 2500base-x.
+ *
+ * Register access is Clause-45 (the OUI 1cc849 sits in PMAPMD regs 2/3) and
+ * the vendor MMD2 area is reached with the C22 paged layout used by Linux's
+ * realtek driver: page select 0x1f, reg = 16 + ((reg & 0xf) >> 1), page = reg >> 4.
+ * For the few VEND1/VEND2 registers we touch we use the indirect C45 access
+ * (MDIO5 OP 0 address cycle + OP 1/3 data cycle).
+ */
+#define RTL8221B_MDIO_ADDR	7U
+#define RTL8221B_OUI1		0x001cU	/* PHYID1 */
+#define RTL8221B_OUI2		0xc800U	/* PHYID2 upper byte (0x001cc849 VB-CG) */
+#define RTL8221B_PHYID1_REG	2U
+#define RTL8221B_PHYID2_REG	3U
+#define RTL8221B_RST_GPIO	13U
+
+#define RTL8221B_MMD_PMAPMD	1U
+#define RTL8221B_MMD_VEND1	30U
+#define RTL8221B_MMD_VEND2	31U
+
+/* VEND1 SerDes option (matches Linux rtl822xb_config_init) */
+#define RTL8221B_VND1_SERDES_OPTION	0x697aU
+#define RTL8221B_VND1_SERDES_OPTION_MASK	0x003fU
+#define RTL8221B_VND1_SERDES_OPT_2500X	0x0002U
+#define RTL8221B_VND1_SERDES_CTRL	0x75f3U
+#define RTL8221B_VND1_SERDES_CTRL_OPTION	BIT(0)
+#define RTL8221B_VND1_SERDES_APPLY0	0x6a04U
+#define RTL8221B_VND1_SERDES_APPLY1	0x6f10U
+#define RTL8221B_VND1_SERDES_APPLY2	0x6f11U
+
+/*
+ * On the HG5382A3 the RTL8221B enumerates as a Clause-45 PHY (live log:
+ * "phyid[1cc849], is_c45_type[1]"), so the vendor/VEND2 registers below are
+ * plain 16-bit addresses inside MMD 31 (VEND2) / 30 (VEND1) / 1 (PMAPMD).
+ * Linux's realtek driver reaches them through phy_read_mmd() which, for an
+ * is_c45 device, issues a real Clause-45 access.  The 0xa4xx/0xa5xx numbers
+ * are the VEND2 register addresses (matching RTL822X_VND2_C22_REG()).
+ */
+#define RTL8221B_PHYSR			0x1aU	/* MII_RESV2 (via C22 0xa400+2*reg) */
+#define RTL8221B_BMSR			0x01U
+#define RTL8221B_AN_10GBT_CTRL		0xa5d4U
+#define RTL8221B_AN_10GBT_ADV2_5G	0x0080U
+#define RTL8221B_PHYCR1			0xa430U
+#define RTL8221B_PHY_STATE		0xa420U
+#define RTL8221B_C22_TO_MMD2(reg)	(0xa400U + 2U * (reg))
+
+static int rtl8221b_vend2_rd(u32 reg, u16 *val)
+{
+	return tewa_mdio_rd_c45(RTL8221B_MDIO_ADDR, RTL8221B_MMD_VEND2, reg, val);
+}
+
+static int rtl8221b_vend2_wr(u32 reg, u16 val)
+{
+	return tewa_mdio_wr_c45(RTL8221B_MDIO_ADDR, RTL8221B_MMD_VEND2, reg, val);
+}
+
+static int rtl8221b_c45_wr(u32 devad, u32 reg, u16 val)
+{
+	return tewa_mdio_wr_c45(RTL8221B_MDIO_ADDR, devad, reg, val);
+}
+
+static int rtl8221b_c45_rd(u32 devad, u32 reg, u16 *val)
+{
+	return tewa_mdio_rd_c45(RTL8221B_MDIO_ADDR, devad, reg, val);
+}
+
+static int rtl8221b_init(void)
+{
+	u16 id1 = 0, id2 = 0, v = 0;
+	u32 bit = BIT(RTL8221B_RST_GPIO);
+	int i, ret;
+
+	tewa_pinmux_set(60U, 3U);	/* MDIO5 MDC */
+	tewa_pinmux_set(61U, 3U);	/* MDIO5 MDIO */
+	tewa_pinmux_set(RTL8221B_RST_GPIO, 4U);
+
+	/* Reset the PHY once if the C22 PHYID is not readable. */
+	ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID1_REG, &id1);
+	if (ret || id1 != RTL8221B_OUI1) {
+		REG32(TEWA_GPIO_DATA(0)) &= ~bit;
+		REG32(TEWA_GPIO_DIR(0)) |= bit;
+		tewa_mdelay_poll_led(100);
+		REG32(TEWA_GPIO_DATA(0)) |= bit;
+		tewa_mdelay_poll_led(60);
+	}
+
+	/* ID via C22 (RTL8221B exposes PHYID in C22 regs 2/3). */
+	ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID1_REG, &id1);
+	if (ret)
+		return ret;
+	if (!ret)
+		(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID2_REG,
+				   &id2);
+
+	if (id1 != RTL8221B_OUI1 || (id2 & 0xff00U) != RTL8221B_OUI2) {
+		printf("HG5382A3 RTL8221B: not detected on MDIO 7 (id=%04x:%04x)\n",
+		       id1, id2);
+		rtl8221b_present = false;
+		return -ENODEV;
+	}
+	rtl8221b_present = true;
+
+	/* Clear PMAPMD low-power bit. */
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_PMAPMD, 0x0000U, 0x1140U);
+	if (ret)
+		return ret;
+	/* Wait for PHY ready (VEND2 0xa420 bits [1:0] == 3). */
+	for (i = 0; i < 100; i++) {
+		if (rtl8221b_vend2_rd(0xa420U, &v))
+			break;
+		if ((v & 0x3U) == 0x3U)
+			break;
+		tewa_mdelay_poll_led(20);
+	}
+
+	/*
+	 * SerDes option mode: 2500base-x (RTL8221B_VND1_SERDES_OPTION=2)
+	 * so the SGMIIPLUS2 host channel runs 2.5G, with rate matching set by
+	 * the MAC side (5000/2500 Mbps).  Matches Linux rtl822xb_config_init().
+	 */
+	(void)rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_OPTION, &v);
+	v = (v & ~RTL8221B_VND1_SERDES_OPTION_MASK) |
+	    RTL8221B_VND1_SERDES_OPT_2500X;
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_OPTION, v);
+	if (ret)
+		return ret;
+	(void)rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_CTRL, &v);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_CTRL,
+			      v & ~RTL8221B_VND1_SERDES_CTRL_OPTION);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_APPLY0, 0x0503U);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_APPLY1, 0xd455U);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_APPLY2, 0x8020U);
+
+	/* Disable ALDPS (PHYCR1 bits 2/12) and PHYAD0 broadcast (bit 13). */
+	(void)rtl8221b_vend2_rd(RTL8221B_PHYCR1, &v);
+	v &= ~(BIT(2) | BIT(12) | BIT(13));
+	(void)rtl8221b_vend2_wr(RTL8221B_PHYCR1, v);
+
+	/* Advertise 2.5GBASE-T (AN 10GBT CTRL ADV2_5G = 0x0080). */
+	(void)rtl8221b_vend2_rd(RTL8221B_AN_10GBT_CTRL, &v);
+	v |= RTL8221B_AN_10GBT_ADV2_5G;
+	(void)rtl8221b_vend2_wr(RTL8221B_AN_10GBT_CTRL, v);
+
+	(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, 0x00U, &v);
+	(void)tewa_mdio_wr(RTL8221B_MDIO_ADDR, 0x00U,
+			   (v & ~(BIT(12) | BIT(9))) | BIT(9) | BIT(12));
+
+	printf("HG5382A3 RTL8221B: 2.5G PHY ready on MDIO 7 (id=%04x:%04x)\n",
+	       id1, id2);
+	return 0;
+}
+
+static int rtl8221b_read_link(int *speed_out, int *duplex_out)
+{
+	u16 bmsr = 0, physr = 0;
+
+	if (!rtl8221b_present)
+		return 0;
+	/* C45 PMAPMD status (MDIO_STAT1 = reg 1): read twice to latch. */
+	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_BMSR, &bmsr))
+		return 0;
+	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_BMSR, &bmsr))
+		return 0;
+	if (!(bmsr & 0x0004U))
+		return 0;
+
+	/* Vendor PHYSR (C22 0x1a on RTL8221B) carries the resolved speed. */
+	if (rtl8221b_vend2_rd(RTL8221B_C22_TO_MMD2(RTL8221B_PHYSR), &physr)) {
+		*speed_out = 1000;
+		*duplex_out = DUPLEX_FULL;
+		return 1;
+	}
+
+	*duplex_out = (physr & BIT(3)) ? DUPLEX_FULL : DUPLEX_HALF;
+	/* RTL_PHYSR_SPEED_MASK = GENMASK(5,4) | GENMASK(10,9) = 0x0630 */
+	switch (physr & 0x0630U) {
+	case 0x0210U:
+		*speed_out = 2500;
+		break;
+	case 0x0220U:
+		*speed_out = 5000;
+		break;
+	case 0x0200U:
+		*speed_out = 10000;
+		break;
+	case 0x0020U:
+		*speed_out = 1000;
+		break;
+	case 0x0010U:
+		*speed_out = 100;
+		break;
+	default:
+		*speed_out = 10;
+		break;
+	}
+	return 1;
+}
+
+#else /* TEWA-1108V: Motorcomm YT8821C */
+
 static int tewa_yt8821_ext_rd(u16 reg, u16 *val)
 {
 	int ret;
@@ -794,6 +1071,8 @@ static int tewa_yt8821_read_link(int *speed_out, int *duplex_out)
 	}
 	return 1;
 }
+
+#endif /* CONFIG_TARGET_FIBERHOME_HG5382A3 */
 
 static int tewa_egphy_read_link(u32 phy, int *speed_out, int *duplex_out)
 {
@@ -949,7 +1228,11 @@ static void tewa_hw_poll_links(struct tewa_hw *hw, bool force)
 		int up;
 
 		if (port == TEWA_PORT_2P5G)
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+			up = rtl8221b_read_link(&speed, &duplex);
+#else
 			up = tewa_yt8821_read_link(&speed, &duplex);
+#endif
 		else
 			up = tewa_egphy_read_link(port + 1U, &speed, &duplex);
 
@@ -1205,12 +1488,20 @@ int tewa_hw_init(struct tewa_hw *hw)
 	tewa_rx_idx = 0;
 	tewa_wan_inited = false;
 	tewa_sgmii_ready = false;
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	rtl8221b_present = false;
+#else
 	tewa_yt8821_present = false;
+#endif
 	tewa_last_sgmii_speed = 0;
 
 	tewa_reset_button_poll();
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	printf("HG5382A3 XRDP init: power/reset\n");
+#else
 	printf("TEWA-1108V XRDP init: power/reset\n");
+#endif
 	ret = tewa_xrdp_power_reset();
 	if (ret) {
 		printf("XRDP power/reset failed: %d\n", ret);
@@ -1260,10 +1551,14 @@ int tewa_hw_start(struct tewa_hw *hw)
 		tewa_tx_seq[i] = REG8(TEWA_BBH_TX_SEQ + i);
 	tewa_rx_ring_flush();
 
-	/* Bring up 2.5G SGMIIPLUS2 (MDIO 6) + Motorcomm YT8821C (MDIO 7) once. */
+	/* Bring up 2.5G SGMIIPLUS2 (MDIO 6) + the 2.5G PHY (MDIO 7) once. */
 	if (!tewa_wan_inited) {
 		(void)tewa_sgmii_init();
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		(void)rtl8221b_init();
+#else
 		(void)tewa_yt8821_init();
+#endif
 		tewa_wan_inited = true;
 	}
 
