@@ -734,61 +734,79 @@ static int tewa_sgmii_set_speed(int speed)
 
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
 /*
- * HG5382A3 2.5G PHY: Realtek RTL8221B-VB-CG on MDIO addr 7 (MDIO5 master 0),
- * reset GPIO 13, SGMIIPLUS2 SerDes (MDIO addr 6) running 2500base-x.
+ * FiberHome HG5382A3: Realtek RTL8221B-VB-CG (PHY ID 0x001cc849) on MDIO5
+ * address 7, active-low reset on GPIO 13.  Host MAC is UNIMAC5 over
+ * SGMIIPLUS2 running 2500BASE-X (matches bcm6856_sgmii_set_speed(2500) in
+ * Linux and board DT phy-mode = "2500base-x").
  *
- * Register access is Clause-45 (the OUI 1cc849 sits in PMAPMD regs 2/3) and
- * the vendor MMD2 area is reached with the C22 paged layout used by Linux's
- * realtek driver: page select 0x1f, reg = 16 + ((reg & 0xf) >> 1), page = reg >> 4.
- * For the few VEND1/VEND2 registers we touch we use the indirect C45 access
- * (MDIO5 OP 0 address cycle + OP 1/3 data cycle).
+ * Live OEM log: "phyid[1cc849], phy_type[0], is_c45_type[1]" -> Clause-45
+ * access.  Register sequence follows Linux 6.18 drivers/net/phy/realtek/
+ * realtek_main.c for entry "RTL8221B-VB-CG 2.5Gbps PHY":
+ *   .soft_reset  = rtl822x_c45_soft_reset
+ *   .config_init = rtl822xb_config_init (rtl822x_set_serdes_option_mode false)
+ *   .config_aneg = rtl822x_c45_config_aneg
+ *   .read_status = rtl822xb_c45_read_status (vendor PHYSR)
  */
-#define RTL8221B_MDIO_ADDR	7U
-#define RTL8221B_OUI1		0x001cU	/* PHYID1 */
-#define RTL8221B_OUI2		0xc800U	/* PHYID2 upper byte (0x001cc849 VB-CG) */
-#define RTL8221B_PHYID1_REG	2U
-#define RTL8221B_PHYID2_REG	3U
-#define RTL8221B_RST_GPIO	13U
+#define RTL8221B_MDIO_ADDR		7U
+#define RTL8221B_OUI1			0x001cU	/* C22 PHYID1 */
+#define RTL8221B_OUI2_MASK		0xff00U
+#define RTL8221B_OUI2			0xc800U	/* 0x001cc849 VB-CG */
+#define RTL8221B_RST_GPIO		13U
 
-#define RTL8221B_MMD_PMAPMD	1U
-#define RTL8221B_MMD_VEND1	30U
-#define RTL8221B_MMD_VEND2	31U
+#define RTL8221B_MMD_PMAPMD		1U
+#define RTL8221B_MMD_AN			7U
+#define RTL8221B_MMD_VEND1		30U
+#define RTL8221B_MMD_VEND2		31U
 
-/* VEND1 SerDes option (matches Linux rtl822xb_config_init) */
-#define RTL8221B_VND1_SERDES_OPTION	0x697aU
-#define RTL8221B_VND1_SERDES_OPTION_MASK	0x003fU
-#define RTL8221B_VND1_SERDES_OPT_2500X	0x0002U
-#define RTL8221B_VND1_SERDES_CTRL	0x75f3U
-#define RTL8221B_VND1_SERDES_CTRL_OPTION	BIT(0)
-#define RTL8221B_VND1_SERDES_APPLY0	0x6a04U
-#define RTL8221B_VND1_SERDES_APPLY1	0x6f10U
-#define RTL8221B_VND1_SERDES_APPLY2	0x6f11U
+/* Standard Clause-45 registers */
+#define RTL8221B_MDIO_CTRL1		0x0000U
+#define RTL8221B_MDIO_STAT1		0x0001U
+#define RTL8221B_CTRL1_RESET		0x8000U
+#define RTL8221B_CTRL1_LPOWER		0x0800U
+#define RTL8221B_STAT1_LINK		0x0004U
+#define RTL8221B_AN_ADVERTISE		0x0010U
+#define RTL8221B_AN_CTRL1		0x0000U
+#define RTL8221B_AN_CTRL1_RESTART	0x0200U
+#define RTL8221B_AN_CTRL1_ENABLE	0x1000U
 
-/*
- * On the HG5382A3 the RTL8221B enumerates as a Clause-45 PHY (live log:
- * "phyid[1cc849], is_c45_type[1]"), so the vendor/VEND2 registers below are
- * plain 16-bit addresses inside MMD 31 (VEND2) / 30 (VEND1) / 1 (PMAPMD).
- * Linux's realtek driver reaches them through phy_read_mmd() which, for an
- * is_c45 device, issues a real Clause-45 access.  The 0xa4xx/0xa5xx numbers
- * are the VEND2 register addresses (matching RTL822X_VND2_C22_REG()).
- */
-#define RTL8221B_PHYSR			0x1aU	/* MII_RESV2 (via C22 0xa400+2*reg) */
-#define RTL8221B_BMSR			0x01U
-#define RTL8221B_AN_10GBT_CTRL		0xa5d4U
+/* Linux genphy_c45_an_config_aneg: ADVERTISE_ALL (0x3e0) | PAUSE_CAP (0x400) |
+ * PAUSE_ASYM (0x800) = 0x1fe0 */
+#define RTL8221B_AN_ADV_MASK		0x1fe0U
+#define RTL8221B_AN_ADV_VAL		0x1fe0U
+
+/* MDIO_AN_10GBT_CTRL in MMD 7 (AN) register 32 */
+#define RTL8221B_AN_10GBT_CTRL_MMD7	32U
+#define RTL8221B_AN_10GBT_ADV_MASK	0x1180U	/* ADV2_5G|ADV5G|ADV10G */
 #define RTL8221B_AN_10GBT_ADV2_5G	0x0080U
-#define RTL8221B_PHYCR1			0xa430U
-#define RTL8221B_PHY_STATE		0xa420U
-#define RTL8221B_C22_TO_MMD2(reg)	(0xa400U + 2U * (reg))
 
-static int rtl8221b_vend2_rd(u32 reg, u16 *val)
-{
-	return tewa_mdio_rd_c45(RTL8221B_MDIO_ADDR, RTL8221B_MMD_VEND2, reg, val);
-}
+/* VEND2 1000BaseT advertisement (0xa400 + 2*9 = 0xa412, ADVERTISE_1000FULL=0x0200) */
+#define RTL8221B_VND2_1000_CTRL		(0xa400U + 2U * 9U)
+#define RTL8221B_VND2_1000_ADV		0x0200U
 
-static int rtl8221b_vend2_wr(u32 reg, u16 val)
-{
-	return tewa_mdio_wr_c45(RTL8221B_MDIO_ADDR, RTL8221B_MMD_VEND2, reg, val);
-}
+/* SerDes option mode (Linux rtl822x_set_serdes_option_mode, gen1=false) */
+#define RTL8221B_VND1_SERDES_OPTION	0x697aU
+#define RTL8221B_VND1_SERDES_OPTION_MASK 0x003fU
+#define RTL8221B_VND1_SERDES_OPT_2500X	0x0002U
+#define RTL8221B_VND1_SERDES_CTRL3	0x7580U
+#define RTL8221B_VND1_SERDES_CTRL3_MASK	0x003fU
+#define RTL8221B_VND1_SERDES_CTRL3_2500X 0x0016U
+
+/* VEND2 registers (direct 16-bit addresses in Clause-45) */
+#define RTL8221B_VND2_PHYCR1		0xa430U
+#define RTL8221B_PHYCR1_ALDPS_EN	(1U << 2)
+#define RTL8221B_PHYCR1_ALDPS_XTAL_OFF	(1U << 12)
+#define RTL8221B_PHYCR1_PHYAD_0_EN	(1U << 13)
+#define RTL8221B_VND2_PHYSR		(0xa400U + 2U * 0x1aU) /* 0xa434 */
+#define RTL8221B_PHYSR_SPEED_MASK	0x0630U
+
+/* SerDes indirect command window in VEND1 (Linux rtl822x_serdes_*) */
+#define RTL8221B_VND1_SERDES_CMD	0x7587U
+#define RTL8221B_VND1_SERDES_CMD_WRITE	0x0002U
+#define RTL8221B_VND1_SERDES_CMD_BUSY	0x0001U
+#define RTL8221B_VND1_SERDES_ADDR	0x7588U
+#define RTL8221B_VND1_SERDES_DATA	0x7589U
+#define RTL8221B_SERDES_ADDR_AUTONEG	0x0002U
+#define RTL8221B_SERDES_INBAND_DISABLE	0x71d0U
 
 static int rtl8221b_c45_wr(u32 devad, u32 reg, u16 val)
 {
@@ -798,6 +816,132 @@ static int rtl8221b_c45_wr(u32 devad, u32 reg, u16 val)
 static int rtl8221b_c45_rd(u32 devad, u32 reg, u16 *val)
 {
 	return tewa_mdio_rd_c45(RTL8221B_MDIO_ADDR, devad, reg, val);
+}
+
+static int rtl8221b_vend2_rd(u32 reg, u16 *val)
+{
+	return rtl8221b_c45_rd(RTL8221B_MMD_VEND2, reg, val);
+}
+
+static int rtl8221b_vend2_wr(u32 reg, u16 val)
+{
+	return rtl8221b_c45_wr(RTL8221B_MMD_VEND2, reg, val);
+}
+
+static int rtl8221b_serdes_wait(void)
+{
+	u16 v = 0;
+	int i, ret;
+
+	for (i = 0; i < 200; i++) {
+		ret = rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
+				      RTL8221B_VND1_SERDES_CMD, &v);
+		if (ret)
+			return ret;
+		if (!(v & RTL8221B_VND1_SERDES_CMD_BUSY))
+			return 0;
+		udelay(500);
+	}
+	return -ETIMEDOUT;
+}
+
+/* Linux rtl822x_serdes_write(): SERDES_ADDR + SERDES_DATA + SERDES_CMD */
+static int rtl8221b_serdes_write(u16 reg, u16 val)
+{
+	int ret;
+
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_ADDR, reg);
+	if (ret)
+		return ret;
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
+			      RTL8221B_VND1_SERDES_DATA, val);
+	if (ret)
+		return ret;
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_VEND1, RTL8221B_VND1_SERDES_CMD,
+			      RTL8221B_VND1_SERDES_CMD_WRITE |
+			      RTL8221B_VND1_SERDES_CMD_BUSY);
+	if (ret)
+		return ret;
+	return rtl8221b_serdes_wait();
+}
+
+static int rtl8221b_soft_reset(void)
+{
+	u16 v;
+	int i, ret;
+
+	ret = rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_CTRL1, &v);
+	if (ret)
+		return ret;
+	v |= RTL8221B_CTRL1_RESET;
+	ret = rtl8221b_c45_wr(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_CTRL1, v);
+	if (ret)
+		return ret;
+	for (i = 0; i < 20; i++) {
+		udelay(5000);
+		if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD,
+				    RTL8221B_MDIO_CTRL1, &v))
+			continue;
+		if (!(v & RTL8221B_CTRL1_RESET))
+			return 0;
+	}
+	return -ETIMEDOUT;
+}
+
+static int rtl8221b_config_aneg_c45(void)
+{
+	u16 v;
+	int changed = 0;
+
+	/* 1. Clear low-power on PMAPMD (Linux rtlgen_c45_resume). */
+	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_CTRL1, &v) == 0) {
+		v &= ~RTL8221B_CTRL1_LPOWER;
+		(void)rtl8221b_c45_wr(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_CTRL1, v);
+		udelay(20000);
+	}
+
+	/* 2. MMD 7 base-page advertise 10/100 full-duplex + pause (Linux genphy_c45_an_config_aneg). */
+	if (rtl8221b_c45_rd(RTL8221B_MMD_AN, RTL8221B_AN_ADVERTISE, &v) == 0) {
+		u16 nv = (v & ~RTL8221B_AN_ADV_MASK) | RTL8221B_AN_ADV_VAL;
+
+		if (nv != v) {
+			changed = 1;
+			(void)rtl8221b_c45_wr(RTL8221B_MMD_AN,
+					      RTL8221B_AN_ADVERTISE, nv);
+		}
+	}
+
+	/* 3. MMD 7 reg 32 (MDIO_AN_10GBT_CTRL): advertise 2.5GBASE-T. */
+	if (rtl8221b_c45_rd(RTL8221B_MMD_AN, RTL8221B_AN_10GBT_CTRL_MMD7, &v) == 0) {
+		u16 nv = (v & ~RTL8221B_AN_10GBT_ADV_MASK) |
+			 RTL8221B_AN_10GBT_ADV2_5G;
+
+		if (nv != v) {
+			changed = 1;
+			(void)rtl8221b_c45_wr(RTL8221B_MMD_AN,
+					      RTL8221B_AN_10GBT_CTRL_MMD7, nv);
+		}
+	}
+
+	/* 4. VEND2 0xa412 (0xa400 + 2*MII_CTRL1000): advertise 1000BASE-T full. */
+	if (rtl8221b_vend2_rd(RTL8221B_VND2_1000_CTRL, &v) == 0) {
+		u16 nv = v | RTL8221B_VND2_1000_ADV;
+
+		if (nv != v) {
+			changed = 1;
+			(void)rtl8221b_vend2_wr(RTL8221B_VND2_1000_CTRL, nv);
+		}
+	}
+
+	/* 5. Enable AN; restart it if enabled before and we changed anything. */
+	if (rtl8221b_c45_rd(RTL8221B_MMD_AN, RTL8221B_AN_CTRL1, &v))
+		return -EIO;
+	if (!(v & RTL8221B_AN_CTRL1_ENABLE) || changed)
+		return rtl8221b_c45_wr(RTL8221B_MMD_AN, RTL8221B_AN_CTRL1,
+				       v | RTL8221B_AN_CTRL1_ENABLE |
+				       RTL8221B_AN_CTRL1_RESTART);
+	return 0;
 }
 
 static int rtl8221b_init(void)
@@ -810,25 +954,26 @@ static int rtl8221b_init(void)
 	tewa_pinmux_set(61U, 3U);	/* MDIO5 MDIO */
 	tewa_pinmux_set(RTL8221B_RST_GPIO, 4U);
 
-	/* Reset the PHY once if the C22 PHYID is not readable. */
-	ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID1_REG, &id1);
-	if (ret || id1 != RTL8221B_OUI1) {
+	/* GPIO 13 output HIGH (PHY out of reset, active-low). */
+	REG32(TEWA_GPIO_DATA(0)) |= bit;
+	REG32(TEWA_GPIO_DIR(0)) |= bit;
+	udelay(10000);
+
+	/* C22 PHYID probe on MDIO addr 7; pulse reset if unreadable. */
+	ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, 2U, &id1);
+	(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, 3U, &id2);
+	if (ret || id1 != RTL8221B_OUI1 ||
+	    (id2 & RTL8221B_OUI2_MASK) != RTL8221B_OUI2) {
 		REG32(TEWA_GPIO_DATA(0)) &= ~bit;
-		REG32(TEWA_GPIO_DIR(0)) |= bit;
 		tewa_mdelay_poll_led(100);
 		REG32(TEWA_GPIO_DATA(0)) |= bit;
 		tewa_mdelay_poll_led(60);
+		ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, 2U, &id1);
+		(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, 3U, &id2);
 	}
 
-	/* ID via C22 (RTL8221B exposes PHYID in C22 regs 2/3). */
-	ret = tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID1_REG, &id1);
-	if (ret)
-		return ret;
-	if (!ret)
-		(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, RTL8221B_PHYID2_REG,
-				   &id2);
-
-	if (id1 != RTL8221B_OUI1 || (id2 & 0xff00U) != RTL8221B_OUI2) {
+	if (ret || id1 != RTL8221B_OUI1 ||
+	    (id2 & RTL8221B_OUI2_MASK) != RTL8221B_OUI2) {
 		printf("HG5382A3 RTL8221B: not detected on MDIO 7 (id=%04x:%04x)\n",
 		       id1, id2);
 		rtl8221b_present = false;
@@ -836,24 +981,19 @@ static int rtl8221b_init(void)
 	}
 	rtl8221b_present = true;
 
-	/* Clear PMAPMD low-power bit. */
-	ret = rtl8221b_c45_wr(RTL8221B_MMD_PMAPMD, 0x0000U, 0x1140U);
+	/* Clause-45 soft reset (Linux rtl822x_c45_soft_reset). */
+	ret = rtl8221b_soft_reset();
 	if (ret)
-		return ret;
-	/* Wait for PHY ready (VEND2 0xa420 bits [1:0] == 3). */
-	for (i = 0; i < 100; i++) {
-		if (rtl8221b_vend2_rd(0xa420U, &v))
-			break;
-		if ((v & 0x3U) == 0x3U)
-			break;
-		tewa_mdelay_poll_led(20);
-	}
+		printf("HG5382A3 RTL8221B: soft reset timeout (%d), continuing\n", ret);
 
 	/*
-	 * SerDes option mode: 2500base-x (RTL8221B_VND1_SERDES_OPTION=2)
-	 * so the SGMIIPLUS2 host channel runs 2.5G, with rate matching set by
-	 * the MAC side (5000/2500 Mbps).  Matches Linux rtl822xb_config_init().
+	 * Linux rtl822x_set_serdes_option_mode(phydev, false) with
+	 * phy-mode = "2500base-x" (mode = 2, RATE_MATCH_PAUSE):
+	 *   0x75f3 = 0, 0x697a[5:0] = 2,
+	 *   0x6a04 = 0x0503, 0x6f10 = 0xd455, 0x6f11 = 0x8020
+	 *   PHYCR1 (0xa430): clear ALDPS_EN / ALDPS_XTAL_OFF_EN / PHYAD_0_EN
 	 */
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1, 0x75f3U, 0x0000U);
 	(void)rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
 			      RTL8221B_VND1_SERDES_OPTION, &v);
 	v = (v & ~RTL8221B_VND1_SERDES_OPTION_MASK) |
@@ -862,31 +1002,38 @@ static int rtl8221b_init(void)
 			      RTL8221B_VND1_SERDES_OPTION, v);
 	if (ret)
 		return ret;
-	(void)rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
-			      RTL8221B_VND1_SERDES_CTRL, &v);
-	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
-			      RTL8221B_VND1_SERDES_CTRL,
-			      v & ~RTL8221B_VND1_SERDES_CTRL_OPTION);
-	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
-			      RTL8221B_VND1_SERDES_APPLY0, 0x0503U);
-	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
-			      RTL8221B_VND1_SERDES_APPLY1, 0xd455U);
-	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1,
-			      RTL8221B_VND1_SERDES_APPLY2, 0x8020U);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1, 0x6a04U, 0x0503U);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1, 0x6f10U, 0xd455U);
+	(void)rtl8221b_c45_wr(RTL8221B_MMD_VEND1, 0x6f11U, 0x8020U);
 
-	/* Disable ALDPS (PHYCR1 bits 2/12) and PHYAD0 broadcast (bit 13). */
-	(void)rtl8221b_vend2_rd(RTL8221B_PHYCR1, &v);
-	v &= ~(BIT(2) | BIT(12) | BIT(13));
-	(void)rtl8221b_vend2_wr(RTL8221B_PHYCR1, v);
+	if (rtl8221b_vend2_rd(RTL8221B_VND2_PHYCR1, &v) == 0)
+		(void)rtl8221b_vend2_wr(RTL8221B_VND2_PHYCR1,
+					v & ~(RTL8221B_PHYCR1_ALDPS_EN |
+					      RTL8221B_PHYCR1_ALDPS_XTAL_OFF |
+					      RTL8221B_PHYCR1_PHYAD_0_EN));
 
-	/* Advertise 2.5GBASE-T (AN 10GBT CTRL ADV2_5G = 0x0080). */
-	(void)rtl8221b_vend2_rd(RTL8221B_AN_10GBT_CTRL, &v);
-	v |= RTL8221B_AN_10GBT_ADV2_5G;
-	(void)rtl8221b_vend2_wr(RTL8221B_AN_10GBT_CTRL, v);
+	/*
+	 * phy-mode is "2500base-x": rtl822x_inband_caps() only offers
+	 * LINK_INBAND_DISABLE for it, so Linux config_inband() disables SerDes
+	 * inband AN via the SerDes indirect command window.
+	 */
+	(void)rtl8221b_serdes_write(RTL8221B_SERDES_ADDR_AUTONEG,
+				    RTL8221B_SERDES_INBAND_DISABLE);
 
-	(void)tewa_mdio_rd(RTL8221B_MDIO_ADDR, 0x00U, &v);
-	(void)tewa_mdio_wr(RTL8221B_MDIO_ADDR, 0x00U,
-			   (v & ~(BIT(12) | BIT(9))) | BIT(9) | BIT(12));
+	/* Wait briefly for PHY SerDes mode (VND1 0x7580) to settle to 0x16. */
+	for (i = 0; i < 50; i++) {
+		if (!rtl8221b_c45_rd(RTL8221B_MMD_VEND1,
+				     RTL8221B_VND1_SERDES_CTRL3, &v) &&
+		    (v & RTL8221B_VND1_SERDES_CTRL3_MASK) ==
+		    RTL8221B_VND1_SERDES_CTRL3_2500X)
+			break;
+		udelay(20000);
+	}
+
+	/* Standard MMD 7 AN setup and restart. */
+	ret = rtl8221b_config_aneg_c45();
+	if (ret)
+		printf("HG5382A3 RTL8221B: AN config failed (%d)\n", ret);
 
 	printf("HG5382A3 RTL8221B: 2.5G PHY ready on MDIO 7 (id=%04x:%04x)\n",
 	       id1, id2);
@@ -895,36 +1042,35 @@ static int rtl8221b_init(void)
 
 static int rtl8221b_read_link(int *speed_out, int *duplex_out)
 {
-	u16 bmsr = 0, physr = 0;
+	u16 stat = 0, physr = 0;
 
 	if (!rtl8221b_present)
 		return 0;
+
 	/* C45 PMAPMD status (MDIO_STAT1 = reg 1): read twice to latch. */
-	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_BMSR, &bmsr))
+	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_STAT1, &stat))
 		return 0;
-	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_BMSR, &bmsr))
+	if (rtl8221b_c45_rd(RTL8221B_MMD_PMAPMD, RTL8221B_MDIO_STAT1, &stat))
 		return 0;
-	if (!(bmsr & 0x0004U))
+	if (!(stat & RTL8221B_STAT1_LINK))
 		return 0;
 
-	/* Vendor PHYSR (C22 0x1a on RTL8221B) carries the resolved speed. */
-	if (rtl8221b_vend2_rd(RTL8221B_C22_TO_MMD2(RTL8221B_PHYSR), &physr)) {
+	/* Read actual negotiated speed from vendor PHYSR (VEND2 0xa434). */
+	if (rtl8221b_vend2_rd(RTL8221B_VND2_PHYSR, &physr)) {
 		*speed_out = 1000;
 		*duplex_out = DUPLEX_FULL;
 		return 1;
 	}
 
 	*duplex_out = (physr & BIT(3)) ? DUPLEX_FULL : DUPLEX_HALF;
-	/* RTL_PHYSR_SPEED_MASK = GENMASK(5,4) | GENMASK(10,9) = 0x0630 */
-	switch (physr & 0x0630U) {
+	switch (physr & RTL8221B_PHYSR_SPEED_MASK) {
 	case 0x0210U:
 		*speed_out = 2500;
 		break;
 	case 0x0220U:
-		*speed_out = 5000;
-		break;
 	case 0x0200U:
-		*speed_out = 10000;
+		/* 5G/10G cannot pass a 2.5G host SerDes: cap at 2500 (SGMII unbound). */
+		*speed_out = 2500;
 		break;
 	case 0x0020U:
 		*speed_out = 1000;
@@ -978,7 +1124,11 @@ static int tewa_yt8821_init(void)
 
 	tewa_pinmux_set(60U, 3U);	/* MDIO5 MDC */
 	tewa_pinmux_set(61U, 3U);	/* MDIO5 MDIO */
+#if !defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* TEWA YT8821C reset = GPIO 23. On HG5382A3 GPIO 23 is left untouched;
+	 * its 2.5G PHY reset is GPIO 13 (driven in rtl8221b_init). */
 	tewa_pinmux_set(TEWA_YT8821_RST_GPIO, 4U);
+#endif
 
 	/* Check if YT8821C already responds; if not, hardware reset via GPIO 23. */
 	if (tewa_mdio_rd(TEWA_YT8821_MDIO_ADDR, 2, &id1) ||

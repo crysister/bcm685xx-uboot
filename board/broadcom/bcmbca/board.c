@@ -74,6 +74,10 @@ int board_init(void)
 		bcm6856_set_pinmux(tewa_gpio_pins[i], BCM6856_PINMUX_GPIO_FUNC);
 
 	/* Front-panel LEDs are active LOW: Power ON (0), others OFF (1). */
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* Release the 2.5G RTL8221B from reset: GPIO 13 active-LOW output HIGH. */
+	bcm6856_gpio_init_output(TEWA_GPIO_YT8821_RST, true);
+#endif
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_POWER, false);
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_USB2, true);
