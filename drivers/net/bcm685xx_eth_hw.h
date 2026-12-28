@@ -231,5 +231,6 @@ int tewa_hw_mdio_read(struct tewa_hw *hw, int phy, int reg);
 int tewa_hw_mdio_write(struct tewa_hw *hw, int phy, int reg, u16 value);
 int tewa_hw_set_promisc(struct tewa_hw *hw, bool enable);
 void tewa_hw_remove(struct tewa_hw *hw);
+const char *tewa_hw_ext_phy_name(void);
 
 #endif

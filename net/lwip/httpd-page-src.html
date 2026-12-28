@@ -573,7 +573,7 @@ const PHASE={idle:'就绪',upload:'上传中',download:'下载中',queued:'等�
 const CORE_LOCKED=new Set(['metadata1','metadata2','bootfs1','bootfs2','tewa_uboot','tewa_mode','tewa_env','tewa_env_r','hg5382a3_uboot','hg5382a3_mode','hg5382a3_env','hg5382a3_env_r']);
 const STOCK_OS_VOLS=new Set(['apps','rootfs1','rootfs2','data','bob','frwk1','frwk2']);
 const STOCK_VOLS=new Set([...CORE_LOCKED,...STOCK_OS_VOLS,'factory']);
-let TEWA_VOLS={owrt:'OpenWrt 固件卷',tewa_uboot:'定制 U-Boot 卷',tewa_mode:'双启动切换标志',tewa_env:'持久环境变量',tewa_env_r:'持久环境冗余卷',factory:'板级 Factory'};
+let TEWA_VOLS={owrt:'OpenWrt 固件卷',rootfs_data:'OpenWrt Overlay 数据卷',tewa_uboot:'定制 U-Boot 卷',tewa_mode:'双启动切换标志',tewa_env:'持久环境变量',tewa_env_r:'持久环境冗余卷',factory:'板级 Factory'};
 const MODE_LABEL={openwrt:'OpenWrt 第三方系统',stock:'原厂（保留复位键恢复）',recovery:'Web 恢复模式','stock-direct':'直通原厂（跳过定制 U-Boot）'};
 const ONCE_LABEL={'':'未设置（按默认启动）',openwrt:'OpenWrt（单次）',stock:'原厂系统（单次）',recovery:'Web 恢复（单次）'};
 const TEWA_MODE_LABEL={custom:'custom（定制 U-Boot）','stock-once':'stock-once（单次原厂）','stock-perm':'stock-perm（直通原厂）',none:'未创建'};
@@ -645,6 +645,7 @@ function hint(){
  else if(v.name==='image')text('backupHint','承载全部 UBI 卷的 MTD 主分区物理主数据。');
  else if(v.kind==='mtd')text('backupHint','MTD 物理主数据备份，坏块填充 FF，不包含 OOB。');
  else if(v.name==='owrt')text('backupHint','当前安装的第三方 OpenWrt FIT 固件卷。');
+ else if(v.name==='rootfs_data')text('backupHint','OpenWrt 持久化 Overlay（UBIFS）用户配置与插件存储卷。');
  else if(v.name===BV('uboot')||v.name==='tewa_uboot')text('backupHint','当前持久化的第二阶段定制 U-Boot 镜像卷。');
  else if(v.name==='factory')text('backupHint','64 KiB 固定偏移板级 Factory 静态卷（MAC/SN/光口校准）。');
  else if(CORE_LOCKED.has(v.name))text('backupHint','核心 FLD / 定制引导锁定卷（只读备份）。');
@@ -791,7 +792,7 @@ function renderDevice(d){
   btn.classList.toggle('selected',btn.dataset.bootOnce===bootOnce);
  });
 
- text('fwStatus','owrt 卷状态：'+(d.owrt_present?'已安装（'+bytes(d.owrt_size)+'）':'未安装')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
+ text('fwStatus','owrt 卷状态：'+(d.owrt_present?'已安装（'+bytes(d.owrt_size)+'）':'未安装')+' · rootfs_data：'+(d.rootfs_data_present?'已就绪（'+bytes(d.rootfs_data_size)+'）':'刷入固件后自动创建')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
  text('ubootStatus',V_UBOOT+' 卷状态：'+(d[F_UBOOT]?'已持久化（'+bytes(d[F_UBOOT_SZ])+'）':'未持久化')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
  text('ubiSummary','UBI 分区：'+ubiPart+' · 当前卷数：'+ubiTargets().length+'（核心锁定 '+ubiTargets().filter(v=>CORE_LOCKED.has(v.name)).length+' 个，原厂系统卷 '+ubiTargets().filter(v=>STOCK_OS_VOLS.has(v.name)).length+' 个） · 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
  controls();

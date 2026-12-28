@@ -119,6 +119,9 @@ void hg5382a3_bca_leds_init(void);
 #define TEWA_JSON_PREFIX		CONFIG_BCM685XX_NAME_PREFIX
 #define TEWA_VOL_OWRT			"owrt"
 #define TEWA_VOL_OWRT_ID		24
+#define TEWA_VOL_ROOTFS_DATA		"rootfs_data"
+#define TEWA_VOL_ROOTFS_DATA_ID		25
+#define TEWA_ROOTFS_DATA_MIN_PEBS	8
 #define TEWA_VOL_FACTORY		"factory"
 #define TEWA_VOL_FACTORY_ID		26
 

@@ -100,6 +100,8 @@ static void tewa_http_info(struct http_json *json)
 	u64 free_bytes = 0;
 	bool owrt_present = false;
 	size_t owrt_size = 0;
+	bool rootfs_data_present = false;
+	size_t rootfs_data_size = 0;
 	bool uboot_present = false;
 	size_t uboot_size = 0;
 	bool env_present = false;
@@ -121,6 +123,12 @@ static void tewa_http_info(struct http_json *json)
 			owrt_present = true;
 			if (ubi_volume_get_size(TEWA_VOL_OWRT, &owrt_size, NULL))
 				owrt_size = 0;
+		}
+		if (ubi_volume_exists(TEWA_VOL_ROOTFS_DATA)) {
+			rootfs_data_present = true;
+			if (ubi_volume_get_size(TEWA_VOL_ROOTFS_DATA, NULL,
+						&rootfs_data_size))
+				rootfs_data_size = 0;
 		}
 		if (ubi_volume_exists(TEWA_VOL_UBOOT)) {
 			uboot_present = true;
@@ -150,6 +158,8 @@ static void tewa_http_info(struct http_json *json)
 		    (unsigned long long)free_bytes);
 	json_printf(json, ",\"owrt_present\":%s,\"owrt_size\":%zu",
 		    owrt_present ? "true" : "false", owrt_size);
+	json_printf(json, ",\"rootfs_data_present\":%s,\"rootfs_data_size\":%zu",
+		    rootfs_data_present ? "true" : "false", rootfs_data_size);
 	json_printf(json, ",\"" TEWA_JSON_PREFIX "_uboot_present\":%s,\"" TEWA_JSON_PREFIX "_uboot_size\":%zu",
 		    uboot_present ? "true" : "false", uboot_size);
 	json_printf(json, ",\"" TEWA_JSON_PREFIX "_env_present\":%s",
@@ -284,14 +294,64 @@ static int tewa_volume_verify(const char *name, const void *data, size_t length,
 	return ret;
 }
 
+static int tewa_ensure_rootfs_data(struct ubi_device *ubi)
+{
+	int vol_id, pebs, ret;
+	int64_t bytes;
+
+	if (!ubi || ubi->ro_mode)
+		return -EROFS;
+
+	if (ubi_volume_exists(TEWA_VOL_ROOTFS_DATA)) {
+		size_t rsvd = 0;
+
+		(void)ubi_volume_get_size(TEWA_VOL_ROOTFS_DATA, NULL, &rsvd);
+		printf("Preserved existing '%s' overlay volume (%zu bytes).\n",
+		       TEWA_VOL_ROOTFS_DATA, rsvd);
+		return 0;
+	}
+
+	pebs = ubi->avail_pebs;
+	if (pebs < TEWA_ROOTFS_DATA_MIN_PEBS) {
+		printf("Warning: only %d free PEB(s) left; skipping auto-creation of '%s' (need >= %d).\n",
+		       pebs, TEWA_VOL_ROOTFS_DATA, TEWA_ROOTFS_DATA_MIN_PEBS);
+		return 0;
+	}
+
+	if (TEWA_VOL_ROOTFS_DATA_ID < ubi->vtbl_slots &&
+	    !ubi->volumes[TEWA_VOL_ROOTFS_DATA_ID]) {
+		vol_id = TEWA_VOL_ROOTFS_DATA_ID;
+	} else {
+		vol_id = ubi_find_free_vol_id(TEWA_VOL_ROOTFS_DATA_ID);
+		if (vol_id < 0)
+			vol_id = ubi_find_free_vol_id(TEWA_UBI_MIN_CUSTOM_VOL_ID);
+		if (vol_id < 0)
+			return -ENOSPC;
+	}
+
+	bytes = (int64_t)pebs * (int64_t)ubi->leb_size;
+	ret = tewa_ubi_norm_err(ubi_volume_create_id(TEWA_VOL_ROOTFS_DATA,
+						     bytes, true, vol_id));
+	if (ret) {
+		printf("Warning: failed to create '%s' overlay volume (%d).\n",
+		       TEWA_VOL_ROOTFS_DATA, ret);
+		return ret;
+	}
+
+	printf("Created dynamic '%s' overlay volume (vol_id=%d, %lld bytes, ~%lld MiB, %d PEBs).\n",
+	       TEWA_VOL_ROOTFS_DATA, vol_id, (long long)bytes,
+	       (long long)(bytes >> 20), pebs);
+	return 0;
+}
+
 static int tewa_http_install_system(ulong addr, size_t size,
 				    void (*service)(void))
 {
 	static const char staging[] = TEWA_VOL_OWRT ".new";
 	struct ubi_device *ubi;
 	const void *data;
-	size_t old_rsvd_bytes = 0;
-	int need_pebs, old_pebs = 0, vol_id, ret;
+	size_t old_rsvd_bytes = 0, data_rsvd_bytes = 0;
+	int need_pebs, old_pebs = 0, data_pebs = 0, vol_id, ret;
 
 	if (!size || !tewa_http_upload_safe(addr, size))
 		return -EINVAL;
@@ -323,21 +383,42 @@ static int tewa_http_install_system(ulong addr, size_t size,
 	if (ubi_volume_exists(TEWA_VOL_OWRT) &&
 	    !ubi_volume_get_size(TEWA_VOL_OWRT, NULL, &old_rsvd_bytes))
 		old_pebs = DIV_ROUND_UP(old_rsvd_bytes, (size_t)ubi->leb_size);
+	if (ubi_volume_exists(TEWA_VOL_ROOTFS_DATA) &&
+	    !ubi_volume_get_size(TEWA_VOL_ROOTFS_DATA, NULL, &data_rsvd_bytes))
+		data_pebs = DIV_ROUND_UP(data_rsvd_bytes, (size_t)ubi->leb_size);
 
 	if (ubi->avail_pebs < need_pebs) {
-		if (ubi->avail_pebs + old_pebs < need_pebs) {
+		if (ubi->avail_pebs + old_pebs >= need_pebs) {
+			printf("Removing existing '%s' first to free %d PEBs...\n",
+			       TEWA_VOL_OWRT, old_pebs);
+			ret = tewa_ubi_norm_err(ubi_volume_remove(TEWA_VOL_OWRT));
+			if (ret)
+				goto out_unmap;
+		} else if (data_pebs > 0 &&
+			   ubi->avail_pebs + old_pebs + data_pebs >=
+			   need_pebs + TEWA_ROOTFS_DATA_MIN_PEBS) {
+			printf("Removing existing '%s' (%d PEBs) to fit larger firmware (%d PEBs); "
+			       "'%s' will be recreated automatically with remaining space.\n",
+			       TEWA_VOL_ROOTFS_DATA, data_pebs, need_pebs,
+			       TEWA_VOL_ROOTFS_DATA);
+			ret = tewa_ubi_norm_err(ubi_volume_remove(TEWA_VOL_ROOTFS_DATA));
+			if (ret)
+				goto out_unmap;
+			if (ubi->avail_pebs < need_pebs && old_pebs > 0) {
+				printf("Removing existing '%s' first to free %d PEBs...\n",
+				       TEWA_VOL_OWRT, old_pebs);
+				ret = tewa_ubi_norm_err(ubi_volume_remove(TEWA_VOL_OWRT));
+				if (ret)
+					goto out_unmap;
+			}
+		} else {
 			printf("Insufficient UBI space: need %d PEBs (%zu bytes), "
-			       "have %d free (+%d in existing '%s').\n",
+			       "have %d free (+%d in '%s', +%d in '%s').\n",
 			       need_pebs, size, ubi->avail_pebs, old_pebs,
-			       TEWA_VOL_OWRT);
+			       TEWA_VOL_OWRT, data_pebs, TEWA_VOL_ROOTFS_DATA);
 			ret = -ENOSPC;
 			goto out_unmap;
 		}
-		printf("Removing existing '%s' first to free %d PEBs...\n",
-		       TEWA_VOL_OWRT, old_pebs);
-		ret = tewa_ubi_norm_err(ubi_volume_remove(TEWA_VOL_OWRT));
-		if (ret)
-			goto out_unmap;
 		if (ubi->avail_pebs < need_pebs) {
 			ret = -ENOSPC;
 			goto out_unmap;
@@ -397,6 +478,9 @@ static int tewa_http_install_system(ulong addr, size_t size,
 
 	printf("Installed OpenWrt FIT to '%s' (vol_id=%d, %zu bytes, verified).\n",
 	       TEWA_VOL_OWRT, vol_id, size);
+
+	/* Ensure dynamic 'rootfs_data' exists so OpenWrt mounts persistent UBIFS /overlay on first boot. */
+	(void)tewa_ensure_rootfs_data(ubi);
 
 out_unmap:
 	unmap_sysmem(data);
@@ -841,6 +925,8 @@ static int tewa_http_ubi_create(const char *name, u64 size, bool dynamic)
 		vol_id = TEWA_VOL_ENV_R_ID;
 	else if (!strcmp(name, TEWA_VOL_OWRT))
 		vol_id = TEWA_VOL_OWRT_ID;
+	else if (!strcmp(name, TEWA_VOL_ROOTFS_DATA))
+		vol_id = TEWA_VOL_ROOTFS_DATA_ID;
 	else if (!strcmp(name, TEWA_VOL_FACTORY))
 		vol_id = TEWA_VOL_FACTORY_ID;
 
