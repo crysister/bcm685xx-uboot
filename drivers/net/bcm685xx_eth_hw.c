@@ -1769,7 +1769,7 @@ int tewa_hw_send(struct tewa_hw *hw, void *packet, int length)
 
 	if (!src || length <= 0 || length > TEWA_MAX_FRAME)
 		return -EMSGSIZE;
-	ov = env_get("tewa_egress_port");
+	ov = env_get("hg5382a3_egress_port");
 	if (ov)
 		egress_port = simple_strtoul(ov, NULL, 0);
 	if (!tewa_port_is_valid(egress_port))
@@ -1838,7 +1838,7 @@ int tewa_hw_send(struct tewa_hw *hw, void *packet, int length)
 	REG32(TEWA_BBH_TX_HDR + 0x04) = tewa_b32(0x80000000U |
 						 ((u32)nblk << 14) |
 						 (len & 0x3fff));
-	if (env_get("tewa_debug"))
+	if (env_get("hg5382a3_debug"))
 		printf("XRDP TX len=%u nblk=%u first=%04x last=%04x egress=%u\n",
 		       len, nblk, first_bn, last_bn, egress_port);
 	tewa_tx_seq[egress_port]++;
@@ -1899,7 +1899,7 @@ int tewa_hw_recv(struct tewa_hw *hw, uchar **packetp)
 				       TEWA_YT8821_MDIO_ADDR : (src_port + 1U);
 		}
 
-		if (env_get("tewa_debug"))
+		if (env_get("hg5382a3_debug"))
 			printf("XRDP RX len=%u bn=%04x src_port=%u\n", len,
 			       first_bn, src_port);
 		*packetp = tewa_rx_stage;

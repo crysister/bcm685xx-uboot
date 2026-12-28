@@ -84,20 +84,39 @@ void hg5382a3_bca_leds_init(void);
  * UBI partition & custom volume conventions.
  *
  * Stock firmware occupies vol_id 0..18 ("apps", "metadata1/2", "bootfs1/2",
- * "rootfs1/2", "data", "bob", "frwk1/2"). Every custom TEWA volume MUST use
+ * "rootfs1/2", "data", "bob", "frwk1/2"). Every custom volume MUST use
  * vol_id >= 20 so TPL ubispl and stock Linux gluebi MTD indices stay intact.
+ *
+ * The volume names are board-specific: the shared code base historically
+ * used "tewa_*" names for the Tianyi TEWA-1108V.  For the FiberHome
+ * HG5382A3 build the same volumes use "hg5382a3_*" names so that a unit
+ * never mixes metadata with a TEWA-1108V image.
  */
 #define TEWA_UBI_PART			"image"
 #define TEWA_UBI_MIN_CUSTOM_VOL_ID	20
 
-#define TEWA_VOL_UBOOT			"tewa_uboot"
+/* Board identity strings come from Kconfig so a board port only needs to
+ * override a handful of string config symbols (see board/broadcom/bcmbca/Kconfig):
+ *   CONFIG_BCM685XX_BOARD_NAME   - display name (banners/Web UI/JSON)
+ *   CONFIG_BCM685XX_BOARD_PORTS  - port description
+ *   CONFIG_BCM685XX_NAME_PREFIX  - prefix of volume/env/command names
+ * The UBI volume IDs are fixed so the layout stays compatible.
+ */
+#define TEWA_VOL_UBOOT			CONFIG_BCM685XX_NAME_PREFIX "_uboot"
 #define TEWA_VOL_UBOOT_ID		20
-#define TEWA_VOL_MODE			"tewa_mode"
+#define TEWA_VOL_MODE			CONFIG_BCM685XX_NAME_PREFIX "_mode"
 #define TEWA_VOL_MODE_ID		21
-#define TEWA_VOL_ENV			"tewa_env"
+#define TEWA_VOL_ENV			CONFIG_BCM685XX_NAME_PREFIX "_env"
 #define TEWA_VOL_ENV_ID			22
-#define TEWA_VOL_ENV_R			"tewa_env_r"
+#define TEWA_VOL_ENV_R			CONFIG_BCM685XX_NAME_PREFIX "_env_r"
 #define TEWA_VOL_ENV_R_ID		23
+#define TEWA_ENV_BOOT_DEFAULT		CONFIG_BCM685XX_NAME_PREFIX "_boot_default"
+#define TEWA_ENV_BOOT_ONCE		CONFIG_BCM685XX_NAME_PREFIX "_boot_once"
+#define TEWA_CMD_BOOT			CONFIG_BCM685XX_NAME_PREFIX "_boot"
+#define TEWA_CMD_RECOVERY		CONFIG_BCM685XX_NAME_PREFIX "_recovery"
+#define TEWA_BOARD_DISPLAY_NAME		CONFIG_BCM685XX_BOARD_NAME
+#define TEWA_BOARD_PORTS_DESC		CONFIG_BCM685XX_BOARD_PORTS
+#define TEWA_JSON_PREFIX		CONFIG_BCM685XX_NAME_PREFIX
 #define TEWA_VOL_OWRT			"owrt"
 #define TEWA_VOL_OWRT_ID		24
 #define TEWA_VOL_FACTORY		"factory"
@@ -109,7 +128,14 @@ void hg5382a3_bca_leds_init(void);
 #define TEWA_MODE_STOCK_PERM		0x53544f4bU	/* "STOK" */
 
 /* RAM upload & validation bounds */
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+/* HG5382A3 chain-loads this U-Boot at 0x06000000 from the stock U-Boot
+ * (which itself runs at 0x01000000); keep FIT staging at 0x09000000 and
+ * out of the way of OEM kernel/FIT/FDT areas. */
+#define TEWA_DEFAULT_LOADADDR		0x0a000000UL
+#else
 #define TEWA_DEFAULT_LOADADDR		0x08000000UL
+#endif
 #define TEWA_UPLOAD_MIN_ADDR		0x01000000UL
 #define TEWA_UPLOAD_MAX_SIZE		(128U * 1024U * 1024U)
 #define TEWA_UBOOT_MIN_SIZE		(64U * 1024U)

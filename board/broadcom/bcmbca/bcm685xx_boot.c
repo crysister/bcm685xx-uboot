@@ -465,7 +465,7 @@ void tewa_led_poll(void)
 		tewa_led_ts = get_timer(0);
 		tewa_led_phase = !tewa_led_phase;
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
-		tewa_led_set(TEWA_GPIO_LED_USB2, tewa_led_phase);
+		tewa_led_set(HG5382A3_LED_LOS, tewa_led_phase);
 #else
 		tewa_led_set(TEWA_GPIO_LED_LOS, tewa_led_phase);
 #endif
@@ -626,8 +626,8 @@ int tewa_init_persist_vols(void)
 
 	if (!env_get("httpd_dhcp"))
 		env_set("httpd_dhcp", "1");
-	if (!env_get("tewa_boot_default"))
-		env_set("tewa_boot_default", "recovery");
+	if (!env_get(TEWA_ENV_BOOT_DEFAULT))
+		env_set(TEWA_ENV_BOOT_DEFAULT, "recovery");
 
 	if (env_save()) {
 		puts("Failed to save persistent UBI environment.\n");
@@ -819,7 +819,7 @@ int tewa_factory_flash(const void *data, size_t size, void (*service)(void))
 
 	ret = tewa_factory_validate(data, size, &info);
 	if (ret) {
-		printf("Invalid TEWA-1108V factory image (expected 65536 B with valid TEWA1108VFAC header & CRC32, err=%d).\n",
+		printf("Invalid factory image (expected 65536 B with valid TEWA1108VFAC header & CRC32, err=%d).\n",
 		       ret);
 		return ret;
 	}
@@ -929,12 +929,12 @@ int tewa_rebuild_ubi(void (*service)(void))
 	 */
 	if (!ubi_volume_exists("metadata1") || !ubi_volume_exists("metadata2") ||
 	    !ubi_volume_exists("bootfs2") || !ubi_volume_exists(TEWA_VOL_UBOOT)) {
-		puts("Refusing UBI rebuild: core FLD boot volumes (metadata1/2, bootfs2) or tewa_uboot missing.\n");
+		printf("Refusing UBI rebuild: core FLD boot volumes (metadata1/2, bootfs2) or %s missing.\n", TEWA_VOL_UBOOT);
 		return -EPERM;
 	}
 
-	puts("Starting TEWA-1108V FLD-safe UBI rebuild...\n");
-	puts("Preserving core locked volumes: metadata1, metadata2, bootfs1, bootfs2, tewa_uboot, tewa_mode, tewa_env, tewa_env_r.\n");
+	printf("Starting %s FLD-safe UBI rebuild...\n", TEWA_BOARD_DISPLAY_NAME);
+	printf("Preserving core locked volumes: metadata1, metadata2, bootfs1, bootfs2, %s, %s, %s, %s.\n", TEWA_VOL_UBOOT, TEWA_VOL_MODE, TEWA_VOL_ENV, TEWA_VOL_ENV_R);
 
 	for (i = 0; i < ubi->vtbl_slots; i++) {
 		if (!ubi->volumes[i])
@@ -973,7 +973,7 @@ int tewa_rebuild_ubi(void (*service)(void))
 			       TEWA_VOL_FACTORY, ret);
 			return ret;
 		}
-		puts("Created empty static 'factory' volume (64 KiB); import tewa-1108v-factory.bin next.\n");
+		printf("Created empty static 'factory' volume (64 KiB); import factory.bin next.\n");
 	} else {
 		puts("Preserved existing 'factory' volume.\n");
 	}
@@ -981,9 +981,9 @@ int tewa_rebuild_ubi(void (*service)(void))
 	/* Ensure boot mode targets custom U-Boot recovery/OpenWrt, not removed stock OS. */
 	if (ubi_volume_exists(TEWA_VOL_MODE))
 		(void)tewa_mode_write(TEWA_MODE_CUSTOM);
-	if (env_get("tewa_boot_default") &&
-	    !strcmp(env_get("tewa_boot_default"), "stock")) {
-		env_set("tewa_boot_default", "recovery");
+	if (env_get(TEWA_ENV_BOOT_DEFAULT) &&
+	    !strcmp(env_get(TEWA_ENV_BOOT_DEFAULT), "stock")) {
+		env_set(TEWA_ENV_BOOT_DEFAULT, "recovery");
 		if (ubi_volume_exists(TEWA_VOL_ENV) &&
 		    ubi_volume_exists(TEWA_VOL_ENV_R))
 			(void)env_save();
@@ -1141,6 +1141,13 @@ int tewa_boot_openwrt(void)
 	void *buf;
 	int ret;
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* Always stage FIT in a dedicated RAM window away from U-Boot itself
+	 * (running at 0x06000000..0x06200000) and the decompressed kernel (0x02000000).
+	 * Never use an env-supplied loadaddr that could alias U-Boot text. */
+	env_set("loadaddr", "0x0a000000");
+#endif
+
 	ret = tewa_ubi_attach_image();
 	if (ret) {
 		printf("UBI attach '%s' failed (%d).\n", TEWA_UBI_PART, ret);
@@ -1188,6 +1195,14 @@ int tewa_boot_openwrt(void)
 #if IS_ENABLED(CONFIG_DM_ETH) || IS_ENABLED(CONFIG_NET)
 	eth_halt();
 #endif
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* External-rootfs FIT: let fitblk bind to the "owrt" UBI volume via
+	 * /chosen/rootdisk and mount /dev/fit0 as root. */
+	env_set("bootargs",
+		"earlycon=bcm63xx_uart,mmio,0xff800640,115200n8 "
+		"console=ttyS0,115200n8 root=/dev/fit0 rootwait "
+		"ubi.mtd=image ubi.block=0,owrt");
+#endif
 	printf("Booting OpenWrt FIT from '%s' at 0x%lx (%zu bytes)...\n",
 	       TEWA_VOL_OWRT, addr, used_bytes);
 	ret = run_commandf("bootm 0x%lx", addr);
@@ -1203,8 +1218,9 @@ int tewa_boot_stock(bool permanent)
 	int ret;
 
 #if IS_ENABLED(CONFIG_CMD_UBI)
-	if (!tewa_ubi_attach_image() && !ubi_volume_exists("rootfs2")) {
-		puts("Stock rootfs2 volume is absent (rebuilt UBI layout). Restore stock volumes before booting stock OS.\n");
+	if (!tewa_ubi_attach_image() && !ubi_volume_exists("rootfs2") &&
+	    !ubi_volume_exists("rootfs1")) {
+		puts("Stock rootfs1/rootfs2 volumes are absent.\n");
 		return -ENOENT;
 	}
 #endif
@@ -1246,6 +1262,10 @@ void board_autoboot_fail(void)
 	tewa_run_recovery();
 }
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+static u32 tewa_trial_mode_cache;
+#endif
+
 static int do_tewa_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 			char *const argv[])
 {
@@ -1268,11 +1288,27 @@ static int do_tewa_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 	printf("TEWA Reset button (GPIO82): released (raw=0x%08x)\n",
 	       tewa_reset_button_raw());
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/*
+	 * One-shot OpenWrt trial safety guard (for boards without serial access):
+	 * Stock U-Boot's uEnv chain jumps here when `tewa_mode` != STOK.  If the
+	 * persistent `tewa_mode` UBI value is ONCE (0x4f4e4345, written by
+	 * `migtool --boot-once-hg`), consume it back to STOK *before* bootm so
+	 * that a subsequent power-cycle (e.g. kernel panic) always boots stock
+	 * Linux instead of looping into a broken image.
+	 */
+	if (tewa_mode_read((u32 *)&tewa_trial_mode_cache) == 0 &&
+	    tewa_trial_mode_cache == TEWA_MODE_STOCK_ONCE) {
+		printf("One-shot trial mode ONCE detected: re-arming STOK guard before boot...\n");
+		(void)tewa_mode_write(TEWA_MODE_STOCK_PERM);
+	}
+#endif
+
 	/* 2. Consume one-shot boot override if set. */
-	once = env_get("tewa_boot_once");
+	once = env_get(TEWA_ENV_BOOT_ONCE);
 	if (once && *once) {
 		strlcpy(target, once, sizeof(target));
-		env_set("tewa_boot_once", NULL);
+		env_set(TEWA_ENV_BOOT_ONCE, NULL);
 #if IS_ENABLED(CONFIG_CMD_UBI)
 		if (!tewa_ubi_attach_image() &&
 		    ubi_volume_exists(TEWA_VOL_ENV) &&
@@ -1281,10 +1317,17 @@ static int do_tewa_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 #endif
 		printf("TEWA one-shot boot target: %s\n", target);
 	} else {
-		const char *def = env_get("tewa_boot_default");
+		const char *def = env_get(TEWA_ENV_BOOT_DEFAULT);
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		/* Default to booting OpenWrt ("owrt" FIT volume); if absent or
+		 * unbootable, dispatch below falls back to Web Recovery. */
+		strlcpy(target, (def && *def) ? def : "openwrt",
+			sizeof(target));
+#else
 		strlcpy(target, (def && *def) ? def : "recovery",
 			sizeof(target));
+#endif
 	}
 
 	/* 3. Dispatch target with automatic fallback to Web Recovery. */
@@ -1313,9 +1356,22 @@ static int do_tewa_boot(struct cmd_tbl *cmdtp, int flag, int argc,
 	return tewa_run_recovery() ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
 }
 
-U_BOOT_CMD(tewa_boot, 1, 0, do_tewa_boot,
-	   "TEWA-1108V dual-boot dispatcher (OpenWrt / stock / Web Recovery)",
-	   "");
+/*
+ * Register the dispatcher command with a board-specific name taken from
+ * CONFIG_BCM685XX_NAME_PREFIX.  U_BOOT_CMD() needs a literal identifier for
+ * its linker-list symbol, so build the table entry manually with a fixed
+ * symbol name and the configured runtime name.
+ */
+ll_entry_declare(struct cmd_tbl, bcm685xx_boot, cmd) = {
+	.name		= TEWA_CMD_BOOT,
+	.maxargs	= 1,
+	.cmd_rep	= cmd_never_repeatable,
+	.cmd		= do_tewa_boot,
+	.usage		= TEWA_BOARD_DISPLAY_NAME " dual-boot dispatcher (OpenWrt / stock / Web Recovery)",
+#ifdef CONFIG_SYS_LONGHELP
+	.help		= "",
+#endif
+};
 
 static int do_tewa_recovery(struct cmd_tbl *cmdtp, int flag, int argc,
 			    char *const argv[])
@@ -1323,8 +1379,16 @@ static int do_tewa_recovery(struct cmd_tbl *cmdtp, int flag, int argc,
 	return tewa_run_recovery() ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
 }
 
-U_BOOT_CMD(tewa_recovery, 1, 0, do_tewa_recovery,
-	   "start TEWA-1108V HTTP recovery service", "");
+ll_entry_declare(struct cmd_tbl, bcm685xx_recovery, cmd) = {
+	.name		= TEWA_CMD_RECOVERY,
+	.maxargs	= 1,
+	.cmd_rep	= cmd_never_repeatable,
+	.cmd		= do_tewa_recovery,
+	.usage		= "start " TEWA_BOARD_DISPLAY_NAME " HTTP recovery service",
+#ifdef CONFIG_SYS_LONGHELP
+	.help		= "",
+#endif
+};
 
 static int do_dhcpd(struct cmd_tbl *cmdtp, int flag, int argc,
 		    char *const argv[])

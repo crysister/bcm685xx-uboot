@@ -108,8 +108,8 @@ static void tewa_http_info(struct http_json *json)
 	bool stock_bob_present = false;
 	bool stock_data_present = false;
 	struct tewa_factory_info fac;
-	const char *boot_default = env_get("tewa_boot_default");
-	const char *boot_once = env_get("tewa_boot_once");
+	const char *boot_default = env_get(TEWA_ENV_BOOT_DEFAULT);
+	const char *boot_once = env_get(TEWA_ENV_BOOT_ONCE);
 
 	memset(&fac, 0, sizeof(fac));
 
@@ -137,20 +137,22 @@ static void tewa_http_info(struct http_json *json)
 	}
 
 	json_printf(json, ",\"project_version\":");
-	json_string(json, "TEWA-1108V U-Boot 2026.07");
+	json_string(json, TEWA_BOARD_DISPLAY_NAME " U-Boot 2026.07");
 	json_printf(json, ",\"build_commit\":");
 	json_string(json, version_string);
 	json_printf(json, ",\"ports\":");
-	json_string(json, "1\xc3\x97" "2.5G YT8821C + 3\xc3\x97GE EGPHY (XRDP)");
+	json_string(json, TEWA_BOARD_PORTS_DESC);
+	json_printf(json, ",\"name_prefix\":");
+	json_string(json, CONFIG_BCM685XX_NAME_PREFIX);
 	json_printf(json, ",\"ubi_part\":");
 	json_string(json, TEWA_UBI_PART);
 	json_printf(json, ",\"ubi_free_bytes\":%llu",
 		    (unsigned long long)free_bytes);
 	json_printf(json, ",\"owrt_present\":%s,\"owrt_size\":%zu",
 		    owrt_present ? "true" : "false", owrt_size);
-	json_printf(json, ",\"tewa_uboot_present\":%s,\"tewa_uboot_size\":%zu",
+	json_printf(json, ",\"" TEWA_JSON_PREFIX "_uboot_present\":%s,\"" TEWA_JSON_PREFIX "_uboot_size\":%zu",
 		    uboot_present ? "true" : "false", uboot_size);
-	json_printf(json, ",\"tewa_env_present\":%s",
+	json_printf(json, ",\"" TEWA_JSON_PREFIX "_env_present\":%s",
 		    env_present ? "true" : "false");
 	json_printf(json, ",\"stock_rootfs_present\":%s,\"stock_apps_present\":%s",
 		    stock_rootfs_present ? "true" : "false",
@@ -175,7 +177,7 @@ static void tewa_http_info(struct http_json *json)
 	json_string(json, fac.bob_fcsn);
 	json_printf(json, ",\"factory_bosa_cal_len\":%u,\"factory_scratchpad_len\":%u",
 		    fac.bosa_cal_len, fac.scratchpad_len);
-	json_printf(json, ",\"tewa_mode\":");
+	json_printf(json, ",\"" TEWA_JSON_PREFIX "_mode\":");
 	json_string(json, tewa_mode_string(ubi_ready));
 	json_printf(json, ",\"boot_default\":");
 	json_string(json, (boot_default && *boot_default) ? boot_default : "recovery");
@@ -431,7 +433,7 @@ static int tewa_http_install_loader(ulong addr, size_t size, bool bl2,
 	u32 insn0;
 
 	if (bl2) {
-		puts("Primary loader / BL2 update is prohibited on FLD-secure TEWA-1108V.\n");
+		puts("Primary loader / BL2 update is prohibited on FLD-secure " TEWA_BOARD_DISPLAY_NAME ".\n");
 		return -EPERM;
 	}
 
@@ -714,11 +716,11 @@ static int tewa_http_job_run(ulong addr, size_t size, void (*service)(void))
 		if (!strcmp(tewa_job_mode, "stock-direct")) {
 			ret = tewa_mode_write(TEWA_MODE_STOCK_PERM);
 			if (!ret) {
-				env_set("tewa_boot_default", "stock");
+				env_set(TEWA_ENV_BOOT_DEFAULT, "stock");
 				if (ubi_volume_exists(TEWA_VOL_ENV) &&
 				    ubi_volume_exists(TEWA_VOL_ENV_R))
 					(void)env_save();
-				puts("Boot mode set to stock-direct (tewa_mode=STOK, tewa_boot_default=stock).\n");
+				printf("Boot mode set to stock-direct (%s=STOK, %s=stock).\n", TEWA_VOL_MODE, TEWA_ENV_BOOT_DEFAULT);
 			}
 		} else {
 			if (!tewa_ubi_attach_image() &&
@@ -729,16 +731,16 @@ static int tewa_http_job_run(ulong addr, size_t size, void (*service)(void))
 					return ret;
 				}
 			}
-			env_set("tewa_boot_default", tewa_job_mode);
+			env_set(TEWA_ENV_BOOT_DEFAULT, tewa_job_mode);
 			if (!tewa_ubi_attach_image() &&
 			    ubi_volume_exists(TEWA_VOL_ENV) &&
 			    ubi_volume_exists(TEWA_VOL_ENV_R)) {
 				if (env_save()) {
-					puts("Failed to save tewa_boot_default to UBI env.\n");
+					printf("Failed to save %s to UBI env.\n", TEWA_ENV_BOOT_DEFAULT);
 					ret = -EIO;
 				} else {
-					printf("Default boot mode saved: %s (tewa_mode=custom).\n",
-					       tewa_job_mode);
+					printf("Default boot mode saved: %s (%s=custom).\n",
+					       tewa_job_mode, TEWA_VOL_MODE);
 					ret = 0;
 				}
 			} else {
@@ -753,13 +755,13 @@ static int tewa_http_job_run(ulong addr, size_t size, void (*service)(void))
 
 	if (!strcmp(tewa_job_op, "set-boot-once")) {
 		tewa_led_apply(TEWA_LED_BUSY);
-		env_set("tewa_boot_once",
+		env_set(TEWA_ENV_BOOT_ONCE,
 			tewa_job_mode[0] ? tewa_job_mode : NULL);
 		if (!tewa_ubi_attach_image() &&
 		    ubi_volume_exists(TEWA_VOL_ENV) &&
 		    ubi_volume_exists(TEWA_VOL_ENV_R)) {
 			if (env_save()) {
-				puts("Failed to save tewa_boot_once to UBI env.\n");
+				printf("Failed to save %s to UBI env.\n", TEWA_ENV_BOOT_ONCE);
 				ret = -EIO;
 			} else {
 				printf("One-shot boot override saved: %s.\n",
@@ -780,11 +782,15 @@ static int tewa_http_job_run(ulong addr, size_t size, void (*service)(void))
 
 static int tewa_http_set_bootcmd(void)
 {
-	env_set("bootcmd", "tewa_boot");
+	env_set("bootcmd", TEWA_CMD_BOOT);
 	env_set("ipaddr", "192.168.1.1");
 	env_set("netmask", "255.255.255.0");
 	env_set("httpd_dhcp", "1");
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	env_set("loadaddr", "0x09000000");
+#else
 	env_set("loadaddr", "0x08000000");
+#endif
 
 	if (!tewa_ubi_attach_image() &&
 	    ubi_volume_exists(TEWA_VOL_ENV) &&
@@ -795,7 +801,7 @@ static int tewa_http_set_bootcmd(void)
 		}
 		puts("Default bootcmd and recovery settings saved to UBI.\n");
 	} else {
-		puts("Default bootcmd and recovery settings applied in RAM (tewa_env not initialized yet).\n");
+		puts("Default bootcmd and recovery settings applied in RAM (env volume not initialized yet).\n");
 	}
 
 	return 0;

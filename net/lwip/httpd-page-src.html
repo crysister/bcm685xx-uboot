@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TEWA-1108V 恢复与双启动</title>
+<title>恢复与双启动</title>
 <style>
 :root{color-scheme:light;
 --bg:#eef2f8;--panel:#fbfcff;--panel-2:#f4f7fb;--panel-strong:#fff;--panel-rgb:251,252,255;
@@ -201,7 +201,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 <aside class="sidebar">
 <div class="sidebar-brand">
 <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="15" x2="4" y2="15"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="15" x2="23" y2="15"></line></svg>
-<div class="title">TEWA-1108V 恢复与双启动<small>U-Boot 2026.07 / BCM68560_B1</small></div>
+<div class="title"><span id="boardName">恢复与双启动</span><small>U-Boot 2026.07 / BCM68560_B1</small></div>
 </div>
 <div class="sidebar-controls">
 <div class="control-row"><div>🌓 主题</div><select id="theme_select"><option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
@@ -231,7 +231,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 <div class="card-head">
 <div class="upload-hero"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg></div>
 <h1>启动与双启动</h1>
-<p class="sub-hint">TEWA-1108V 原厂 FLD 链与第三方 OpenWrt 双系统管理</p>
+<p class="sub-hint"><span class="boardNameInline">本机</span> 原厂 FLD 链与第三方 OpenWrt 双系统管理</p>
 </div>
 <div class="card-main">
 <div class="sysinfo" id="deviceInfo">正在读取设备信息…</div>
@@ -247,23 +247,23 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div>
 
 <div class="i w" id="initPersistBox" hidden>
-<strong>尚未初始化持久化卷（tewa_mode / tewa_env）</strong>
+<strong>尚未初始化持久化卷（<span class="volMode">mode</span> / <span class="volEnv">env</span>）</strong>
 <ul>
-<li>检测到 <code>tewa_mode</code> 或 <code>tewa_env</code> 卷尚未创建，当前启动偏好与环境变量无法持久保存。</li>
+<li>检测到 <code class="volMode">mode</code> 或 <code class="volEnv">env</code> 卷尚未创建，当前启动偏好与环境变量无法持久保存。</li>
 <li>一键初始化仅利用 <code>image</code> 分区的空闲 UBI 空间创建独立卷（<code>vol_id &ge; 20</code>），绝不修改原厂卷或 <code>loader</code>。</li>
 </ul>
 <div class="form-actions left" style="margin-top:10px">
-<button id="initPersistBtn" class="button">初始化持久化卷 (tewa_mode / tewa_env)</button>
+<button id="initPersistBtn" class="button">初始化持久化卷 (<span class="volMode">mode</span> / <span class="volEnv">env</span>)</button>
 </div>
 </div>
 
 <div class="status-grid">
 <div class="stat-card"><div class="stat-label">当前默认启动</div><div class="stat-val" id="stBootDefault">—</div><div class="stat-sub" id="stBootDefaultSub">读取中…</div></div>
 <div class="stat-card"><div class="stat-label">下次单次启动</div><div class="stat-val" id="stBootOnce">—</div><div class="stat-sub" id="stBootOnceSub">一次性覆盖</div></div>
-<div class="stat-card"><div class="stat-label">原厂链切换标志</div><div class="stat-val" id="stTewaMode">—</div><div class="stat-sub" id="stTewaModeSub"><code>tewa_mode</code> 卷</div></div>
+<div class="stat-card"><div class="stat-label">原厂链切换标志</div><div class="stat-val" id="stTewaMode">—</div><div class="stat-sub" id="stTewaModeSub"><code class="volMode">mode</code> 卷</div></div>
 <div class="stat-card"><div class="stat-label">owrt 固件卷</div><div class="stat-val" id="stOwrt">—</div><div class="stat-sub" id="stOwrtSub">OpenWrt FIT 镜像</div></div>
-<div class="stat-card"><div class="stat-label">tewa_uboot 持久引导</div><div class="stat-val" id="stUboot">—</div><div class="stat-sub" id="stUbootSub">第二阶段定制 U-Boot</div></div>
-<div class="stat-card"><div class="stat-label">tewa_env 持久环境</div><div class="stat-val" id="stEnv">—</div><div class="stat-sub" id="stEnvSub">双卷冗余环境变量</div></div>
+<div class="stat-card"><div class="stat-label"><span class="volUboot">uboot</span> 持久引导</div><div class="stat-val" id="stUboot">—</div><div class="stat-sub" id="stUbootSub">第二阶段定制 U-Boot</div></div>
+<div class="stat-card"><div class="stat-label"><span class="volEnv">env</span> 持久环境</div><div class="stat-val" id="stEnv">—</div><div class="stat-sub" id="stEnvSub">双卷冗余环境变量</div></div>
 <div class="stat-card"><div class="stat-label">Factory 板级数据</div><div class="stat-val" id="stFactory">—</div><div class="stat-sub" id="stFactorySub">64 KiB 硬件身份与光口校准</div></div>
 <div class="stat-card"><div class="stat-label">image UBI 剩余空间</div><div class="stat-val" id="stUbiFree">—</div><div class="stat-sub" id="stUbiFreeSub">可用动态卷空间</div></div>
 </div>
@@ -271,7 +271,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 <div class="settings-page">
 <div class="settings-section">
 <h3 class="settings-heading">立即启动</h3>
-<p class="settings-help">立即从当前状态启动 OpenWrt，或写入 <code>tewa_mode=ONCE</code> 重启进入原厂系统（下次重启将自动返回定制 U-Boot）。</p>
+<p class="settings-help">立即从当前状态启动 OpenWrt，或写入 <code class="volMode">mode</code>=ONCE 重启进入原厂系统（下次重启将自动返回定制 U-Boot）。</p>
 <div class="form-actions">
 <button id="btnBootOpenwrt" class="button">立即启动第三方系统 (OpenWrt)</button>
 <button id="btnBootStockOnce" class="button plain">立即重启进入原厂系统 (单次)</button>
@@ -280,12 +280,12 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 
 <div class="settings-section">
 <h3 class="settings-heading">默认启动切换</h3>
-<p class="settings-help">设置每次开机时的默认启动目标（写入 <code>tewa_boot_default</code> 与 <code>tewa_mode</code> 持久卷）。</p>
+<p class="settings-help">设置每次开机时的默认启动目标（写入 <code class="envBootDefault">boot_default</code> 与 <code class="volMode">mode</code> 持久卷）。</p>
 <div class="mode-grid" id="modeGrid">
 <button class="mode-btn" data-boot-mode="openwrt"><div class="mode-title"><span>OpenWrt 第三方系统</span><span class="badge badge-ok" hidden>当前</span></div><div class="mode-desc">开机后自动从 <code>owrt</code> 卷启动 OpenWrt，按 Reset 键仍可进入恢复模式。</div></button>
 <button class="mode-btn" data-boot-mode="stock"><div class="mode-title"><span>原厂（保留复位键恢复）</span><span class="badge badge-ok" hidden>当前</span></div><div class="mode-desc">先进入定制 U-Boot 检查 Reset 键，再以 <code>ONCE</code> 交接启动原厂系统。</div></button>
 <button class="mode-btn" data-boot-mode="recovery"><div class="mode-title"><span>Web 恢复模式</span><span class="badge badge-ok" hidden>当前</span></div><div class="mode-desc">每次开机自动停留在本 Web 恢复页面，适合集中调试与刷机。</div></button>
-<button class="mode-btn danger-mode" data-boot-mode="stock-direct"><div class="mode-title"><span>直通原厂（跳过定制 U-Boot）</span><span class="badge badge-err" hidden>当前</span></div><div class="mode-desc">写入 <code>tewa_mode=STOK</code>，原厂引导阶段直接跳过定制 U-Boot（Reset 恢复将失效）。</div></button>
+<button class="mode-btn danger-mode" data-boot-mode="stock-direct"><div class="mode-title"><span>直通原厂（跳过定制 U-Boot）</span><span class="badge badge-err" hidden>当前</span></div><div class="mode-desc">写入 <code class="volMode">mode</code>=STOK，原厂引导阶段直接跳过定制 U-Boot（Reset 恢复将失效）。</div></button>
 </div>
 </div>
 
@@ -308,7 +308,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 
 <div class="settings-section">
 <h3 class="settings-heading">重启与控制</h3>
-<p class="settings-help">重启设备，或退出 Web 恢复返回串口命令行；如 <code>bootcmd</code> 被改动，可一键恢复为 <code>tewa_boot</code>。</p>
+<p class="settings-help">重启设备，或退出 Web 恢复返回串口命令行；如 <code>bootcmd</code> 被改动，可一键恢复为 <code class="cmdBoot">boot</code>。</p>
 <div class="form-actions">
 <button data-action="reset" class="button plain">重启设备</button>
 <button id="btnBootcmdDefault" class="button plain">恢复默认 bootcmd</button>
@@ -338,27 +338,27 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div></div>
 </div>
 <div class="card-foot"><div class="i w"><strong>警告</strong>
-<ul><li>刷写期间请勿断电或拔网线</li><li>固件必须适用于 TEWA-1108V (BCM68560 ARM64)</li><li>刷写完成后可在「启动与双启动」页立即启动 OpenWrt</li></ul></div></div>
+<ul><li>刷写期间请勿断电或拔网线</li><li>固件必须适用于本机型号 (BCM68560 ARM64)</li><li>刷写完成后可在「启动与双启动」页立即启动 OpenWrt</li></ul></div></div>
 </section>
 
 <section id="sec-uboot" hidden>
 <div class="card-head">
 <div class="upload-hero"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg></div>
 <h1>更新定制 U-Boot</h1>
-<p class="sub-hint">更新第二阶段定制 U-Boot（UBI 卷 <code>tewa_uboot</code>）</p>
+<p class="sub-hint">更新第二阶段定制 U-Boot（UBI 卷 <code class="volUboot">uboot</code>）</p>
 </div>
 <div class="card-main">
-<div class="sysinfo" id="ubootStatus">正在读取 tewa_uboot 卷状态…</div>
+<div class="sysinfo" id="ubootStatus">正在读取定制 U-Boot 卷状态…</div>
 <div class="i info"><strong>原厂一级引导保持原样</strong>
-<ul><li>本操作仅更新 <code>image</code> UBI 分区中的 <code>tewa_uboot</code> 卷，执行安全暂存写入与完整性校验</li><li>原厂 FLD 签名 <code>loader</code> 与 <code>bootfs</code> 均不被触碰，确保底层不破坏</li></ul></div>
+<ul><li>本操作仅更新 <code>image</code> UBI 分区中的 <code class="volUboot">uboot</code> 卷，执行安全暂存写入与完整性校验</li><li>原厂 FLD 签名 <code>loader</code> 与 <code>bootfs</code> 均不被触碰，确保底层不破坏</li></ul></div>
 <div class="settings-page"><div class="settings-section">
-<h3 class="settings-heading">定制 U-Boot 镜像（u-boot.bin → tewa_uboot 卷）</h3>
-<p class="settings-help">请选择适用于 TEWA-1108V 的第二阶段定制 <code>u-boot.bin</code>。</p>
+<h3 class="settings-heading">定制 U-Boot 镜像（u-boot.bin → <span class="volUboot">uboot</span> 卷）</h3>
+<p class="settings-help">请选择适用于本机型号的第二阶段定制 <code>u-boot.bin</code>。</p>
 <label class="file"><input id="ubootFile" type="file" accept=".bin,.img"><b>选择文件</b><span>未选择文件</span></label>
 </div></div>
 </div>
 <div class="card-foot"><div class="i w"><strong>警告</strong>
-<ul><li>更新期间请勿断电</li><li>请确认上传的 <code>u-boot.bin</code> 为 TEWA-1108V 定制编译版本</li></ul></div></div>
+<ul><li>更新期间请勿断电</li><li>请确认上传的 <code>u-boot.bin</code> 为本机型号定制编译版本</li></ul></div></div>
 </section>
 
 <section id="sec-factory" hidden>
@@ -386,20 +386,20 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div>
 <div class="settings-section">
 <h3 class="settings-heading">步骤 2：在主机生成 64 KiB Factory 镜像</h3>
-<p class="settings-help">使用配套零依赖 Python 工具提取纯硬件身份与光口校准数据（不含用户密码/Wi-Fi/LOID），生成与 OpenWrt <code>nvmem-layout</code> 对齐的 64 KiB <code>tewa-1108v-factory.bin</code>：</p>
+<p class="settings-help">使用配套零依赖 Python 工具提取纯硬件身份与光口校准数据（不含用户密码/Wi-Fi/LOID），生成与 OpenWrt <code>nvmem-layout</code> 对齐的 64 KiB <code>factory.bin</code>：</p>
 <pre class="termlike" style="min-height:auto;max-height:none;padding:10px 12px;font-size:12px">python3 tools/tewa_factory_gen.py \
   --loader loader-main.bin --bob bob.bin --data data.bin \
-  -o tewa-1108v-factory.bin</pre>
+  -o factory.bin</pre>
 </div>
 <div class="settings-section">
 <h3 class="settings-heading">步骤 3：校验并写入 <code>factory</code> 静态卷</h3>
-<p class="settings-help">上传 65,536 字节（64 KiB）的 <code>tewa-1108v-factory.bin</code>；U-Boot 将校验 <code>TEWA1108VFAC</code> 魔数与双 CRC32 并执行暂存读回校验，写入 <code>vol_id &ge; 20</code> 的静态卷 <code>factory</code>。导入后即可安全执行 UBI 重建，不再受原厂 <code>bob</code>/<code>data</code>/<code>apps</code> 占用空间限制。</p>
+<p class="settings-help">上传 65,536 字节（64 KiB）的 <code>factory.bin</code>；U-Boot 将校验 <code>TEWA1108VFAC</code> 魔数与双 CRC32 并执行暂存读回校验，写入 <code>vol_id &ge; 20</code> 的静态卷 <code>factory</code>。导入后即可安全执行 UBI 重建，不再受原厂 <code>bob</code>/<code>data</code>/<code>apps</code> 占用空间限制。</p>
 <label class="file"><input id="factoryFile" type="file" accept=".bin,.img"><b>选择 Factory 镜像</b><span>未选择文件</span></label>
 </div>
 </div>
 </div>
 <div class="card-foot"><div class="i info"><strong>说明</strong>
-<ul><li><code>factory</code> 卷位于 <code>vol_id &ge; 20</code>，静态卷自带 UBI CRC32，执行「安全重建 UBI」时会自动保留</li><li>若 <code>tewa_env</code> 中未设置 <code>ethaddr</code>，定制 U-Boot 会自动从 <code>factory</code> 读取本机原厂 MAC</li></ul></div></div>
+<ul><li><code>factory</code> 卷位于 <code>vol_id &ge; 20</code>，静态卷自带 UBI CRC32，执行「安全重建 UBI」时会自动保留</li><li>若 <code class="volEnv">env</code> 中未设置 <code>ethaddr</code>，定制 U-Boot 会自动从 <code>factory</code> 读取本机原厂 MAC</li></ul></div></div>
 </section>
 
 <section id="sec-ubi" hidden>
@@ -421,7 +421,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 <div class="i w" style="margin-bottom:12px">
 <strong>防变砖重建范围说明</strong>
 <ul>
-<li><b>永久锁定保留</b>：<code>metadata1/2</code>、<code>bootfs1/2</code>（FLD 签名引导链）、<code>tewa_uboot</code>、<code>tewa_mode</code>、<code>tewa_env/r</code> 以及已导入的 <code>factory</code> 卷（若尚未导入则自动创建 64 KiB 空 <code>factory</code> 卷）</li>
+<li><b>永久锁定保留</b>：<code>metadata1/2</code>、<code>bootfs1/2</code>（FLD 签名引导链）、<code class="volUboot">uboot</code>、<code class="volMode">mode</code>、<code class="volEnv">env</code>/<code class="volEnvR">env_r</code> 以及已导入的 <code>factory</code> 卷（若尚未导入则自动创建 64 KiB 空 <code>factory</code> 卷）</li>
 <li><b>一键清理释放</b>：<code>apps</code> (104 MiB)、<code>frwk1/2</code> (32 MiB)、<code>rootfs1/2</code> (37 MiB)、<code>data</code> (8 MiB)、<code>bob</code> (4 MiB) 及旧第三方卷 → <b>可用空间立即提升至 ~222 MiB</b></li>
 <li><b>强烈建议先完成备份</b>：请先在「Factory 板级数据」或「分区与卷备份」下载原厂备份并导入 <code>factory.bin</code>，日后随时可导回原厂卷恢复双启动</li>
 </ul>
@@ -441,7 +441,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div>
 </div>
 <div class="card-foot"><div class="i w"><strong>保护说明</strong>
-<ul><li>核心引导卷（<code>metadata1/2</code>、<code>bootfs1/2</code>、<code>tewa_uboot</code>、<code>tewa_mode</code>、<code>tewa_env/r</code>）永远不可删改，彻底杜绝 FLD 变砖</li><li>自定义卷统一自动分配 <code>vol_id &ge; 20</code>，不与原厂卷 ID 冲突</li></ul></div></div>
+<ul><li>核心引导卷（<code>metadata1/2</code>、<code>bootfs1/2</code>、<code class="volUboot">uboot</code>、<code class="volMode">mode</code>、<code class="volEnv">env</code>/<code class="volEnvR">env_r</code>）永远不可删改，彻底杜绝 FLD 变砖</li><li>自定义卷统一自动分配 <code>vol_id &ge; 20</code>，不与原厂卷 ID 冲突</li></ul></div></div>
 </section>
 
 <section id="sec-backup" hidden>
@@ -501,12 +501,12 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 <p class="sub-hint">管理双启动参数、恢复服务网络设置与自定义 U-Boot 环境变量</p>
 </div>
 <div class="card-main">
-<div class="i w" id="envPersistWarn" hidden><strong>提示：tewa_env 持久卷尚未创建</strong><div>请先在「启动与双启动」页点击初始化持久化卷，否则环境变量保存可能无法持久化。</div></div>
+<div class="i w" id="envPersistWarn" hidden><strong>提示：<span class="volEnv">env</span> 持久卷尚未创建</strong><div>请先在「启动与双启动」页点击初始化持久化卷，否则环境变量保存可能无法持久化。</div></div>
 <div class="settings-page">
 <div class="settings-section">
 <h3 class="settings-heading">启动、恢复服务与网络</h3>
 <div class="env-grid" id="envGrid"></div>
-<div class="form-actions left"><button id="envBootcmdBtn" class="button plain">恢复默认 bootcmd (tewa_boot)</button></div>
+<div class="form-actions left"><button id="envBootcmdBtn" class="button plain">恢复默认 bootcmd (<span class="cmdBoot">boot</span>)</button></div>
 </div>
 <div class="settings-section">
 <h3 class="settings-heading">新增或修改其他变量</h3>
@@ -519,7 +519,7 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div>
 </div>
 <div class="card-foot"><div class="i w"><strong>说明</strong>
-<ul><li>关闭 DHCP（<code>httpd_dhcp=0</code>）时，需先确认 <code>httpd_ipaddr</code> 正确以便访问本页面</li><li><code>bootcmd</code> 默认应为 <code>tewa_boot</code>，用于执行双启动与 Reset 键检测</li></ul></div></div>
+<ul><li>关闭 DHCP（<code>httpd_dhcp=0</code>）时，需先确认 <code>httpd_ipaddr</code> 正确以便访问本页面</li><li><code>bootcmd</code> 默认应为 <code class="cmdBoot">boot</code>，用于执行双启动与 Reset 键检测</li></ul></div></div>
 </section>
 
 <section id="sec-console" hidden>
@@ -559,11 +559,21 @@ button.mini:hover:not(:disabled){border-color:rgba(var(--primary-rgb),.45)}
 </div>
 <script>
 'use strict';
+var BOARD={pfx:'tewa',name:'TEWA-1108V'};
+const BV=k=>BOARD.pfx+'_'+k;
+function refreshBoardText(){
+ const n=BOARD.name;
+ document.title=n+' 恢复与双启动';
+ const bn=document.querySelectorAll('.boardNameInline');
+ bn.forEach(x=>x.textContent=n);
+ const names={'volUboot':BV('uboot'),'volMode':BV('mode'),'volEnv':BV('env'),'volEnvR':BV('env_r'),'volModeShort':BV('mode'),'volEnvShort':BV('env'),'volEnvRShort':BV('env_r'),'envBootDefault':BV('boot_default'),'cmdBoot':BV('boot')};
+ for(const [cls,val] of Object.entries(names)){document.querySelectorAll('.'+cls).forEach(x=>x.textContent=val);}
+}
 const PHASE={idle:'就绪',upload:'上传中',download:'下载中',queued:'等待执行',working:'正在处理',done:'完成',error:'操作失败',erase:'擦除中',create:'创建卷',ready:'上传完成','backup-ready':'备份已就绪',verify:'校验中',write:'写入中',boot:'正在启动'};
-const CORE_LOCKED=new Set(['metadata1','metadata2','bootfs1','bootfs2','tewa_uboot','tewa_mode','tewa_env','tewa_env_r']);
+const CORE_LOCKED=new Set(['metadata1','metadata2','bootfs1','bootfs2','tewa_uboot','tewa_mode','tewa_env','tewa_env_r','hg5382a3_uboot','hg5382a3_mode','hg5382a3_env','hg5382a3_env_r']);
 const STOCK_OS_VOLS=new Set(['apps','rootfs1','rootfs2','data','bob','frwk1','frwk2']);
 const STOCK_VOLS=new Set([...CORE_LOCKED,...STOCK_OS_VOLS,'factory']);
-const TEWA_VOLS={owrt:'OpenWrt 固件卷',tewa_uboot:'定制 U-Boot 卷',tewa_mode:'双启动切换标志',tewa_env:'持久环境变量',tewa_env_r:'持久环境冗余卷',factory:'板级 Factory'};
+let TEWA_VOLS={owrt:'OpenWrt 固件卷',tewa_uboot:'定制 U-Boot 卷',tewa_mode:'双启动切换标志',tewa_env:'持久环境变量',tewa_env_r:'持久环境冗余卷',factory:'板级 Factory'};
 const MODE_LABEL={openwrt:'OpenWrt 第三方系统',stock:'原厂（保留复位键恢复）',recovery:'Web 恢复模式','stock-direct':'直通原厂（跳过定制 U-Boot）'};
 const ONCE_LABEL={'':'未设置（按默认启动）',openwrt:'OpenWrt（单次）',stock:'原厂系统（单次）',recovery:'Web 恢复（单次）'};
 const TEWA_MODE_LABEL={custom:'custom（定制 U-Boot）','stock-once':'stock-once（单次原厂）','stock-perm':'stock-perm（直通原厂）',none:'未创建'};
@@ -635,7 +645,7 @@ function hint(){
  else if(v.name==='image')text('backupHint','承载全部 UBI 卷的 MTD 主分区物理主数据。');
  else if(v.kind==='mtd')text('backupHint','MTD 物理主数据备份，坏块填充 FF，不包含 OOB。');
  else if(v.name==='owrt')text('backupHint','当前安装的第三方 OpenWrt FIT 固件卷。');
- else if(v.name==='tewa_uboot')text('backupHint','当前持久化的第二阶段定制 U-Boot 镜像卷。');
+ else if(v.name===BV('uboot')||v.name==='tewa_uboot')text('backupHint','当前持久化的第二阶段定制 U-Boot 镜像卷。');
  else if(v.name==='factory')text('backupHint','64 KiB 固定偏移板级 Factory 静态卷（MAC/SN/光口校准）。');
  else if(CORE_LOCKED.has(v.name))text('backupHint','核心 FLD / 定制引导锁定卷（只读备份）。');
  else if(STOCK_OS_VOLS.has(v.name))text('backupHint','原厂系统/校准 UBI 卷（重建 UBI 前建议备份，日后可按原 vol_id 导回）。');
@@ -697,25 +707,32 @@ function setStat(id,valHtml,subText){
 }
 function renderDevice(d){
  devInfo=d||{};
+ BOARD.pfx=d.name_prefix||((d.model&&d.model.indexOf('HG5382A3')>=0)?'hg5382a3':'tewa');
+ BOARD.name=(d.model||'U-Boot');
+ TEWA_VOLS={owrt:'OpenWrt 固件卷'};TEWA_VOLS[BV('uboot')]='定制 U-Boot 卷';TEWA_VOLS[BV('mode')]='双启动切换标志';TEWA_VOLS[BV('env')]='持久环境变量';TEWA_VOLS[BV('env_r')]='持久环境冗余卷';TEWA_VOLS.factory='板级 Factory';
+ refreshBoardText();
  ubiPart=d.ubi_part||'image';
  text('ubiAttach','附加 '+ubiPart);
  const ram=Number(d.ram_bytes??d.ram_size??0);
  const whole=targets.find(v=>v.whole||v.name==='nand0');
  const flash=Number(d.flash_bytes??(whole?whole.size:0));
- const parts=['机型：'+(d.model||'TEWA-1108V')+(d.ports?'（'+d.ports+'）':'')];
+ const parts=['机型：'+(d.model||'U-Boot')+(d.ports?'（'+d.ports+'）':'')];
  if(ram||flash)parts.push('RAM / Flash：'+(ram?bytes(ram):'—')+' / '+(flash?bytes(flash):'—'));
  if(d.ipaddr)parts.push('IP：'+d.ipaddr+(d.netmask?'/'+d.netmask:''));
  if(d.ethaddr)parts.push('MAC：'+d.ethaddr);
  text('deviceInfo',parts.join(' · '));
  text('sideVersion',(d.project_version||d.version||'U-Boot 2026.07')+(d.build_commit?' · '+d.build_commit:''));
 
- const mode=d.tewa_mode||'none';
+ const PFX=(d.model&&d.model.indexOf('HG5382A3')>=0)?'hg5382a3':'tewa';
+ const V_UBOOT=PFX+'_uboot',V_MODE=PFX+'_mode',V_ENV=PFX+'_env',V_ENV_R=PFX+'_env_r';
+ const F_UBOOT=PFX+'_uboot_present',F_UBOOT_SZ=PFX+'_uboot_size',F_ENV=PFX+'_env_present',F_MODE=PFX+'_mode';
+ const mode=d[F_MODE]||'none';
  const bootDef=d.boot_default||'openwrt';
  const bootOnce=d.boot_once||'';
  const effectiveMode=mode==='stock-perm'?'stock-direct':bootDef;
- const needsInit=!d.tewa_env_present||mode==='none';
+ const needsInit=!d[F_ENV]||mode==='none';
  el('initPersistBox').hidden=!needsInit;
- el('envPersistWarn').hidden=Boolean(d.tewa_env_present);
+ el('envPersistWarn').hidden=Boolean(d[F_ENV]);
 
  const defBadge=effectiveMode==='stock-direct'
   ?'<span class="badge badge-err">直通原厂</span>'
@@ -723,7 +740,7 @@ function renderDevice(d){
   :effectiveMode==='stock'?'<span class="badge badge-info">原厂</span>'
   :'<span class="badge badge-ok">OpenWrt</span>';
  setStat('stBootDefault',defBadge+'<span>'+esc(MODE_LABEL[effectiveMode]||effectiveMode)+'</span>',
-  effectiveMode==='stock-direct'?'tewa_mode=STOK，原厂将跳过定制 U-Boot':'boot_default='+bootDef);
+  effectiveMode==='stock-direct'?(V_MODE+'=STOK，原厂将跳过定制 U-Boot'):'boot_default='+bootDef);
 
  const onceBadge=bootOnce?'<span class="badge badge-warn">已设定</span>':'<span class="badge badge-info">无</span>';
  setStat('stBootOnce',onceBadge+'<span>'+esc(ONCE_LABEL[bootOnce]||bootOnce)+'</span>',
@@ -735,11 +752,11 @@ function renderDevice(d){
  setStat('stOwrt',d.owrt_present?'<span class="badge badge-ok">已安装</span><span>'+bytes(d.owrt_size)+'</span>':'<span class="badge badge-warn">未安装</span>',
   d.owrt_present?'位于 '+ubiPart+' / owrt 卷':'可在「固件升级」页刷入');
 
- setStat('stUboot',d.tewa_uboot_present?'<span class="badge badge-ok">已持久化</span><span>'+bytes(d.tewa_uboot_size)+'</span>':'<span class="badge badge-warn">未持久化</span>',
-  d.tewa_uboot_present?'位于 '+ubiPart+' / tewa_uboot 卷':'可在「更新定制 U-Boot」页写入');
+ setStat('stUboot',d[F_UBOOT]?'<span class="badge badge-ok">已持久化</span><span>'+bytes(d[F_UBOOT_SZ])+'</span>':'<span class="badge badge-warn">未持久化</span>',
+  d[F_UBOOT]?'位于 '+ubiPart+' / '+V_UBOOT+' 卷':'可在「更新定制 U-Boot」页写入');
 
- setStat('stEnv',d.tewa_env_present?'<span class="badge badge-ok">已就绪</span>':'<span class="badge badge-warn">未创建</span>',
-  d.tewa_env_present?'tewa_env / tewa_env_r 冗余双卷':'需先初始化持久化卷');
+ setStat('stEnv',d[F_ENV]?'<span class="badge badge-ok">已就绪</span>':'<span class="badge badge-warn">未创建</span>',
+  d[F_ENV]?(V_ENV+' / '+V_ENV_R+' 冗余双卷'):'需先初始化持久化卷');
 
  const facValid=Boolean(d.factory_valid),facPres=Boolean(d.factory_present);
  setStat('stFactory',
@@ -753,7 +770,7 @@ function renderDevice(d){
  el('btnBootStockOnce').title=stockOk?'':'原厂 rootfs2 已在 UBI 重建中移除，请先导入原厂备份卷';
 
  text('factoryStatus',facValid
-  ?'Factory 静态卷校验通过（64 KiB，TEWA1108VFAC v1） · 基准 MAC：'+(d.factory_mac||'—')+' · 光模块：'+(d.factory_bob_chip||'—')
+  ?'Factory 静态卷校验通过（64 KiB） · 基准 MAC：'+(d.factory_mac||'—')+' · 光模块：'+(d.factory_bob_chip||'—')
   :facPres?'已存在空 factory 静态卷，请上传由 tewa_factory_gen.py 生成的 64 KiB factory.bin。'
   :'尚未创建 factory 静态卷；请先导出 loader / bob / data 生成 64 KiB factory.bin 并写入。');
  setStat('facMac',facValid&&d.factory_mac?esc(d.factory_mac):'—','0x1000 (mac-base)');
@@ -775,7 +792,7 @@ function renderDevice(d){
  });
 
  text('fwStatus','owrt 卷状态：'+(d.owrt_present?'已安装（'+bytes(d.owrt_size)+'）':'未安装')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
- text('ubootStatus','tewa_uboot 卷状态：'+(d.tewa_uboot_present?'已持久化（'+bytes(d.tewa_uboot_size)+'）':'未持久化')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
+ text('ubootStatus',V_UBOOT+' 卷状态：'+(d[F_UBOOT]?'已持久化（'+bytes(d[F_UBOOT_SZ])+'）':'未持久化')+' · '+ubiPart+' UBI 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
  text('ubiSummary','UBI 分区：'+ubiPart+' · 当前卷数：'+ubiTargets().length+'（核心锁定 '+ubiTargets().filter(v=>CORE_LOCKED.has(v.name)).length+' 个，原厂系统卷 '+ubiTargets().filter(v=>STOCK_OS_VOLS.has(v.name)).length+' 个） · 剩余空间：'+(freeOk?bytes(d.ubi_free_bytes):'—'));
  controls();
 }
@@ -919,7 +936,7 @@ el('backupTarget').onchange=hint;
 
 /* 双启动与初始化 */
 el('initPersistBtn').onclick=()=>run(async()=>{
- if(!confirm('将在 '+ubiPart+' UBI 分区空闲空间创建 tewa_mode / tewa_env / tewa_env_r 持久化卷（不修改原厂卷或 loader），确定继续？'))return;
+ if(!confirm('将在 '+ubiPart+' UBI 分区空闲空间创建 '+BV('mode')+' / '+BV('env')+' / '+BV('env_r')+' 持久化卷（不修改原厂卷或 loader），确定继续？'))return;
  logLine('正在初始化持久化卷…');
  await task({operation:'init-persist-vols'});
 });
@@ -931,7 +948,7 @@ el('btnBootOpenwrt').onclick=()=>run(async()=>{
  text('state','已发送启动 OpenWrt 指令，本页面即将断开');
 });
 el('btnBootStockOnce').onclick=()=>run(async()=>{
- if(!confirm('将写入 tewa_mode=ONCE 并立即重启进入原厂系统（下次重启会回到定制 U-Boot），确定继续？'))return;
+ if(!confirm('将写入 '+BV('mode')+'=ONCE 并立即重启进入原厂系统（下次重启会回到定制 U-Boot），确定继续？'))return;
  rebooting=true;
  logLine('正在设置单次原厂启动并重启…');
  await task({operation:'boot-stock-once'});
@@ -940,7 +957,7 @@ el('btnBootStockOnce').onclick=()=>run(async()=>{
 document.querySelectorAll('#modeGrid .mode-btn').forEach(btn=>{
  btn.onclick=()=>run(async()=>{
   const mode=btn.dataset.bootMode;
-  if(mode==='stock-direct'&&!confirm('警告：「直通原厂」会写入 tewa_mode=STOK，使原厂引导直接跳过定制 U-Boot！开机按 Reset 键将不再进入本 Web 恢复页面。确定继续？'))return;
+  if(mode==='stock-direct'&&!confirm('警告：「直通原厂」会写入 '+BV('mode')+'=STOK，使原厂引导直接跳过定制 U-Boot！开机按 Reset 键将不再进入本 Web 恢复页面。确定继续？'))return;
   logLine('设置默认启动模式：'+(MODE_LABEL[mode]||mode));
   await task({operation:'set-boot-mode',mode});
  });
@@ -953,7 +970,7 @@ document.querySelectorAll('#bootOnceRow .pill-btn').forEach(btn=>{
  });
 });
 const bootcmdReset=()=>run(async()=>{
- logLine('恢复默认 bootcmd=tewa_boot…');
+ logLine('恢复默认 bootcmd…');
  await task({operation:'bootcmd-default'});
 });
 el('btnBootcmdDefault').onclick=bootcmdReset;
@@ -969,17 +986,17 @@ im.go.onclick=()=>run(async()=>{
  text('state','已开始从内存启动，本页面即将断开');
 });
 
-/* 固件升级 (owrt) & 定制 U-Boot (tewa_uboot) */
+/* 固件升级 (owrt) & 定制 U-Boot */
 const fw=mountFlow(el('firmwareFile'),'写入 owrt 卷');
 fw.go.onclick=()=>run(async()=>{
  const id=fw.take();
  logLine('正在写入 owrt 固件卷并校验…');
  await task({operation:'flash',upload_id:id});
 });
-const ub=mountFlow(el('ubootFile'),'写入 tewa_uboot 卷');
+const ub=mountFlow(el('ubootFile'),'写入 '+BV('uboot')+' 卷');
 ub.go.onclick=()=>run(async()=>{
  const id=ub.take();
- logLine('正在更新 tewa_uboot 定制引导卷并校验…');
+ logLine('正在更新 '+BV('uboot')+' 定制引导卷并校验…');
  await task({operation:'flash-uboot',upload_id:id});
 });
 
@@ -1073,7 +1090,7 @@ const facFlow=mountFlow(el('factoryFile'),'校验并写入 factory 卷',{primary
 }});
 facFlow.go.onclick=()=>run(async()=>{
  const id=facFlow.take();
- logLine('正在校验 TEWA1108VFAC 头与 CRC32 并写入 factory 静态卷…');
+ logLine('正在校验 factory 头与 CRC32 并写入 factory 静态卷…');
  await task({operation:'flash-factory',upload_id:id});
 });
 

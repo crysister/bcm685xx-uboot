@@ -32,6 +32,48 @@ Custom second-stage U-Boot 2026.07 tree for **Broadcom BCM685xx** (`BCM68560_B1`
     code path; its 2.5G PHY is handled by a Clause-45 RTL8221B backend in
     `bcm685xx_eth_hw.c` (MDIO5 C45 access, reset on GPIO 13).
 
+## Board parameters (Kconfig)
+
+Board identity strings are Kconfig symbols so a new board port only has to
+override a few values in its `configs/<board>_defconfig`; the code derives
+all volume names, env variable names, command names and web-UI labels:
+
+| Symbol | Default | Purpose |
+| --- | --- | --- |
+| `CONFIG_BCM685XX_BOARD_NAME` | `Tianyi TEWA-1108V` | Banner / Web UI / `/api/device` `model` |
+| `CONFIG_BCM685XX_BOARD_PORTS` | `1x2.5G YT8821C + 3xGE EGPHY (XRDP)` | Port description string |
+| `CONFIG_BCM685XX_NAME_PREFIX` | `tewa` | Prefix of all persistent names |
+
+Derived names (using `<prefix>`):
+
+- UBI volumes: `<prefix>_uboot` (vol 20), `<prefix>_mode` (21),
+  `<prefix>_env` (22), `<prefix>_env_r` (23)
+- Persistent env vars: `<prefix>_boot_default`, `<prefix>_boot_once`
+- Boot commands: `<prefix>_boot`, `<prefix>_recovery`
+- `/api/device` JSON keys: `<prefix>_uboot_present`, `<prefix>_uboot_size`,
+  `<prefix>_env_present`, `<prefix>_mode` (plus `name_prefix` so the web UI
+  adapts automatically)
+
+HG5382A3 (see `configs/fiberhome_hg5382a3_defconfig`):
+
+```sh
+CONFIG_BCM685XX_BOARD_NAME="FiberHome HG5382A3"
+CONFIG_BCM685XX_BOARD_PORTS="1x2.5G RTL8221B + 3xGE EGPHY (XRDP)"
+CONFIG_BCM685XX_NAME_PREFIX="hg5382a3"
+```
+
+resulting in `hg5382a3_uboot` / `hg5382a3_mode` / `hg5382a3_env` /
+`hg5382a3_env_r` volumes, `hg5382a3_boot_default` / `hg5382a3_boot_once`
+env vars and the `hg5382a3_boot` / `hg5382a3_recovery` commands.
+
+**Note**: the U-Boot environment volume names are also configured through
+`CONFIG_ENV_UBI_VOLUME` / `CONFIG_ENV_UBI_VOLUME_REDUND`, which must match
+`<prefix>_env` / `<prefix>_env_r` in the board defconfig (the stock
+TEWA-1108V defconfig keeps `tewa_env` / `tewa_env_r`).
+
+The factory image magic (`TEWA1108VFAC`) is a data-format identifier kept
+for compatibility with already-provisioned `factory` volumes.
+
 ## Build
 
 ```sh

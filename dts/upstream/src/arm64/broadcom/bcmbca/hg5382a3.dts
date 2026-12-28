@@ -114,26 +114,15 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
+		/* Writable: the migration tool rewrites the stock uEnv there. */
 		partition@0 {
 			label = "loader";
 			reg = <0x0 0x200000>;
-			read-only;
 		};
 
 		partition@200000 {
 			label = "image";
-			reg = <0x200000 0xa400000>;
-		};
-
-		partition@a600000 {
-			label = "ipg";
-			reg = <0xa600000 0x5700000>;
-		};
-
-		partition@fd00000 {
-			label = "factory";
-			reg = <0xfd00000 0x200000>;
-			read-only;
+			reg = <0x200000 0xfd00000>;
 		};
 	};
 };

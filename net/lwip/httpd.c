@@ -388,7 +388,8 @@ int fs_open_custom(struct fs_file *file, const char *name)
 		char text[4096];
 		struct http_json j = { text, sizeof(text), 0, false };
 		const char *keys[] = {
-			"tewa_boot_default", "tewa_boot_once", "bootcmd",
+			CONFIG_BCM685XX_NAME_PREFIX "_boot_default",
+			CONFIG_BCM685XX_NAME_PREFIX "_boot_once", "bootcmd",
 			"ipaddr", "netmask",
 			"httpd_ipaddr", "httpd_netmask", "httpd_dhcp",
 			"httpd_dhcp_start", "httpd_dhcp_end",
@@ -1229,7 +1230,7 @@ static int run_captured_job(void)
 		ret = 0;
 		if (env_save()) {
 			if (!CONFIG_IS_ENABLED(CMD_UBI) ||
-			    !ubi_volume_exists("tewa_env")) {
+			    !ubi_volume_exists(CONFIG_ENV_UBI_VOLUME)) {
 				puts("Note: persistent env volume not ready; updated in RAM only.\n");
 				ret = 0;
 			} else {
@@ -1241,7 +1242,7 @@ static int run_captured_job(void)
 		ret = env_set(env_key, env_value[0] ? env_value : NULL);
 		if (!ret && env_save()) {
 			if (!CONFIG_IS_ENABLED(CMD_UBI) ||
-			    !ubi_volume_exists("tewa_env")) {
+			    !ubi_volume_exists(CONFIG_ENV_UBI_VOLUME)) {
 				puts("Note: persistent env volume not ready; updated in RAM only.\n");
 				ret = 0;
 			} else {
@@ -1276,7 +1277,7 @@ static int run_action(void)
 	ulong load_addr;
 
 	if (!strcmp(action_buf, "boot-production"))
-		return run_command("tewa_boot", 0);
+		return run_command(CONFIG_BCM685XX_NAME_PREFIX "_boot", 0);
 
 	if (!strcmp(action_buf, "boot-upload")) {
 		load_addr = env_get_ulong("loadaddr", 16, CONFIG_SYS_LOAD_ADDR);

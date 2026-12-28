@@ -105,6 +105,31 @@ config TARGET_FIBERHOME_HG5382A3
 	  3x 1G EGPHY, UX3361 BOSA, USB3, no Wi-Fi / no voice.  FLD-safe
 	  dual-boot and Web Recovery share the TEWA-1108V board code.
 
+config BCM685XX_BOARD_NAME
+	string "Board display name (banners, web UI, JSON)"
+	default "FiberHome HG5382A3" if TARGET_FIBERHOME_HG5382A3
+	default "Tianyi TEWA-1108V"
+	help
+	  Human readable board name embedded in the boot banner, the Web
+	  Recovery page and the /api/device JSON response.
+
+config BCM685XX_BOARD_PORTS
+	string "Board port description (web UI / JSON)"
+	default "1x2.5G YT8821C + 3xGE EGPHY (XRDP)" if !TARGET_FIBERHOME_HG5382A3
+	default "1x2.5G RTL8221B + 3xGE EGPHY (XRDP)"
+	help
+	  Port description string shown by the Web Recovery UI.
+
+config BCM685XX_NAME_PREFIX
+	string "Volume/env/command name prefix (e.g. tewa or hg5382a3)"
+	default "hg5382a3" if TARGET_FIBERHOME_HG5382A3
+	default "tewa"
+	help
+	  Board-specific prefix used for UBI persistent volumes
+	  (<prefix>_uboot, <prefix>_mode, <prefix>_env, <prefix>_env_r),
+	  persistent env variables (<prefix>_boot_default, <prefix>_boot_once)
+	  and the boot dispatcher commands (<prefix>_boot, <prefix>_recovery).
+
 endif
 
 if TARGET_BCM96858

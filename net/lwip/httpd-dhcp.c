@@ -263,7 +263,7 @@ static void dhcp_receive(void *arg, struct udp_pcb *pcb, struct pbuf *p,
 	    request.cookie != PP_HTONL(DHCP_MAGIC_COOKIE) ||
 	    dhcp_parse_options(&request, p->tot_len, &options))
 		goto out;
-	if (env_get("tewa_debug"))
+	if (env_get(CONFIG_BCM685XX_NAME_PREFIX "_debug"))
 		printf("DHCP rx type=%d len=%u hlen=%u\n", options.type,
 		       p->tot_len, request.hlen);
 	if (options.server && options.server != dhcp_server_addr.addr)
@@ -302,7 +302,7 @@ static void dhcp_receive(void *arg, struct udp_pcb *pcb, struct pbuf *p,
 			    DHCP_LEASE_SECONDS * 1000UL : 60000;
 	dhcp_send_reply(&request, lease, options.type == DHCP_DISCOVER ?
 			DHCP_OFFER : DHCP_ACK);
-	if (env_get("tewa_debug"))
+	if (env_get(CONFIG_BCM685XX_NAME_PREFIX "_debug"))
 		printf("DHCP reply type=%d\n", options.type == DHCP_DISCOVER ?
 		       DHCP_OFFER : DHCP_ACK);
 out:
