@@ -30,6 +30,39 @@
 #define TEWA_GPIO_LED_POWER		51U
 #define TEWA_GPIO_LED_USB2		55U
 #define TEWA_GPIO_YT8821_RST		13U	/* 2.5G RTL8221B reset */
+
+/*
+ * BCA LED controller @ 0xff800800 (BCM63138-compatible parallel LEDs).
+ * Encoded in the tewa_led_*() "pin" namespace with TEWA_BCLED(bit).
+ */
+#define BCM6856_LED_BASE		0xff800800UL
+#define BCM6856_LED_GLB_CTRL		(BCM6856_LED_BASE + 0x00UL)
+#define BCM6856_LED_MASK		(BCM6856_LED_BASE + 0x04UL)
+#define BCM6856_LED_HW_EN		(BCM6856_LED_BASE + 0x08UL)
+#define BCM6856_LED_FLASH_RATE1		(BCM6856_LED_BASE + 0x10UL)
+#define BCM6856_LED_BRIGHT1		(BCM6856_LED_BASE + 0x20UL)
+#define BCM6856_LED_PAR_POL		(BCM6856_LED_BASE + 0xc0UL)
+#define BCM6856_LED_SW_DATA		(BCM6856_LED_BASE + 0xb8UL)
+#define BCM6856_LED_SER_POL		(BCM6856_LED_BASE + 0xc4UL)
+
+#define TEWA_BCLED_SHIFT		16U
+#define TEWA_BCLED(bit)			((1U << TEWA_BCLED_SHIFT) | (bit))
+#define TEWA_IS_BCLED(id)			(((id) >> TEWA_BCLED_SHIFT) & 1U)
+#define TEWA_BCLED_BIT(id)			((id) & 31U)
+
+#define BCM6856_PINMUX_PER_LED_FUNC	2U
+
+/* Front-panel parallel LEDs (active-low) */
+#define HG5382A3_LED_LAN4		TEWA_BCLED(3)	/* pin 48 */
+#define HG5382A3_LED_USB1		TEWA_BCLED(4)	/* pin 49 */
+#define HG5382A3_LED_LAN3		TEWA_BCLED(5)	/* pin 50 */
+#define HG5382A3_LED_LAN2		TEWA_BCLED(7)	/* pin 52 */
+#define HG5382A3_LED_VOIP		TEWA_BCLED(8)	/* pin 53 */
+#define HG5382A3_LED_LOS		TEWA_BCLED(11)	/* pin 56 (red) */
+#define HG5382A3_LED_PON		TEWA_BCLED(12)	/* pin 57 */
+#define HG5382A3_LED_WAN		TEWA_BCLED(14)	/* pin 59 INTERNET */
+
+void hg5382a3_bca_leds_init(void);
 #define TEWA_PIN_MDIO5_MDC		60U
 #define TEWA_PIN_MDIO5_MDIO		61U
 #define TEWA_GPIO_BTN_RESET		82U

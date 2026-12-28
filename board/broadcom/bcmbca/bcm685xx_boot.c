@@ -67,13 +67,21 @@ static const struct {
 
 /*
  * Front-panel LEDs used for the chasing marquee (all active LOW).
- * TEWA-1108V has six gpio0 pins; HG5382A3 only exposes POWER (GPIO51) and
- * USB2 (GPIO55) as plain GPIOs (the rest are LED-controller bits), so its
- * marquee alternates between these two.
+ * TEWA-1108V has six gpio0 pins; HG5382A3 has POWER (GPIO51) and USB2 (GPIO55)
+ * as plain GPIOs plus BCA parallel-LED controller outputs for the rest.
  */
 static const unsigned int tewa_chase_leds[] = {
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* Left-to-right physical order on the front panel:
+	 * POWER -> PON -> LOS -> LAN4 -> LAN3 -> LAN2 -> (LAN1 PHY) -> USB1 -> USB2
+	 */
 	TEWA_GPIO_LED_POWER,
+	HG5382A3_LED_PON,
+	HG5382A3_LED_LOS,
+	HG5382A3_LED_LAN4,
+	HG5382A3_LED_LAN3,
+	HG5382A3_LED_LAN2,
+	HG5382A3_LED_USB1,
 	TEWA_GPIO_LED_USB2,
 #else
 	TEWA_GPIO_LED_POWER,
@@ -231,15 +239,44 @@ static bool tewa_reset_button_held(void)
 
 void tewa_led_set(unsigned int gpio, bool on)
 {
-	unsigned int bank = gpio / 32;
-	u32 bit = BIT(gpio % 32);
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	if (TEWA_IS_BCLED(gpio)) {
+		unsigned int b = TEWA_BCLED_BIT(gpio);
+		u32 bit = BIT(b);
 
-	/* All front-panel LEDs are active LOW: 0 = ON, 1 = OFF. */
-	if (on)
-		clrbits_32((void __iomem *)BCM6856_GPIO_DATA(bank), bit);
-	else
-		setbits_32((void __iomem *)BCM6856_GPIO_DATA(bank), bit);
-	setbits_32((void __iomem *)BCM6856_GPIO_DIR(bank), bit);
+		if (on) {
+			/* Ensure flash rate = 0 and full brightness before lighting. */
+			u32 v = readl((void __iomem *)(BCM6856_LED_FLASH_RATE1 +
+						       (b >> 3) * 4));
+			writel(v & ~(0xfU << ((b & 7U) * 4U)),
+			       (void __iomem *)(BCM6856_LED_FLASH_RATE1 +
+						(b >> 3) * 4));
+			v = readl((void __iomem *)(BCM6856_LED_BRIGHT1 +
+						   (b >> 3) * 4));
+			writel((v & ~(0xfU << ((b & 7U) * 4U))) |
+				  (9U << ((b & 7U) * 4U)),
+				  (void __iomem *)(BCM6856_LED_BRIGHT1 +
+						   (b >> 3) * 4));
+			setbits_32((void __iomem *)BCM6856_LED_SW_DATA, bit);
+		} else {
+			clrbits_32((void __iomem *)BCM6856_LED_SW_DATA, bit);
+		}
+		clrbits_32((void __iomem *)BCM6856_LED_PAR_POL, bit);
+		clrbits_32((void __iomem *)BCM6856_LED_MASK, bit);
+		return;
+	}
+#endif
+	{
+		unsigned int bank = gpio / 32;
+		u32 bit = BIT(gpio % 32);
+
+		/* All front-panel LEDs are active LOW: 0 = ON, 1 = OFF. */
+		if (on)
+			clrbits_32((void __iomem *)BCM6856_GPIO_DATA(bank), bit);
+		else
+			setbits_32((void __iomem *)BCM6856_GPIO_DATA(bank), bit);
+		setbits_32((void __iomem *)BCM6856_GPIO_DIR(bank), bit);
+	}
 }
 
 static void tewa_led_set_all(bool on)
@@ -250,12 +287,65 @@ static void tewa_led_set_all(bool on)
 		tewa_led_set(tewa_chase_leds[i], on);
 }
 
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+/* Direct MDIO5 Clause-22 link poll (independent of network stack state). */
+static int hg5382a3_phy_link_up(u32 phy)
+{
+	u32 v = 0;
+	int i;
+
+	writel(0, (void __iomem *)0xff85a068UL);	/* MDIO master 0 */
+	(void)readl((void __iomem *)0xff85a068UL);
+	v = readl((void __iomem *)0xff802064UL);
+	writel((v & 0xffff0000U) | 0x20c1U,
+	       (void __iomem *)0xff802064UL);
+
+	/* Read BMSR (reg 1) twice to clear latched link-down. */
+	for (i = 0; i < 2; i++) {
+		int t;
+
+		writel((0x2801U | (phy << 5)) << 16, (void __iomem *)0xff802060UL);
+		for (t = 0; t < 2000; t++) {
+			u32 c = readl((void __iomem *)0xff802060UL);
+
+			if (!(c & BIT(29))) {
+				if (i == 1)
+					v = c & 0xffff;
+				break;
+			}
+			udelay(10);
+		}
+	}
+	return !!(v & BIT(2));
+}
+
+static int hg5382a3_led_phy(u32 id)
+{
+	switch (id) {
+	case HG5382A3_LED_LAN2:		return 3;	/* port 2 / eth1 / MDIO3 */
+	case HG5382A3_LED_LAN3:		return 2;	/* port 1 / eth2 / MDIO2 */
+	case HG5382A3_LED_LAN4:		return 1;	/* port 0 / eth3 / MDIO1 */
+	default:			return -1;
+	}
+}
+#endif
+
 static void tewa_led_show_index(int active_idx)
 {
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(tewa_chase_leds); i++)
+	for (i = 0; i < ARRAY_SIZE(tewa_chase_leds); i++) {
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		int phy = hg5382a3_led_phy(tewa_chase_leds[i]);
+
+		/* Cable plugged into a LAN port: hold its LED solid on. */
+		if (phy >= 0 && hg5382a3_phy_link_up(phy)) {
+			tewa_led_set(tewa_chase_leds[i], true);
+			continue;
+		}
+#endif
 		tewa_led_set(tewa_chase_leds[i], i == active_idx);
+	}
 }
 
 void tewa_led_boot_sweep(void)
@@ -309,10 +399,10 @@ void tewa_led_apply(enum tewa_led_state state)
 		tewa_led_set_all(true);
 		break;
 	case TEWA_LED_FAILED:
-		/* Error: rapid blink on the error LED only. */
+		/* Error: rapid blink on the LOS/error LED only. */
 		tewa_led_set_all(false);
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
-		tewa_led_set(TEWA_GPIO_LED_USB2, true);
+		tewa_led_set(HG5382A3_LED_LOS, true);
 #else
 		tewa_led_set(TEWA_GPIO_LED_LOS, true);
 #endif
@@ -339,9 +429,13 @@ void tewa_led_poll(void)
 
 	switch (tewa_led_cur) {
 	case TEWA_LED_IDLE:
-		if (get_timer(tewa_led_ts) < 160)
+		if (get_timer(tewa_led_ts) < 120)
 			return;
 		tewa_led_ts = get_timer(0);
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+		/* Smooth left-to-right wrap-around marquee (no ping-pong). */
+		tewa_chase_pos = (tewa_chase_pos + 1) % n;
+#else
 		tewa_chase_pos += tewa_chase_dir;
 		if (tewa_chase_pos >= n - 1) {
 			tewa_chase_pos = n - 1;
@@ -350,6 +444,7 @@ void tewa_led_poll(void)
 			tewa_chase_pos = 0;
 			tewa_chase_dir = 1;
 		}
+#endif
 		tewa_led_show_index(tewa_chase_pos);
 		break;
 	case TEWA_LED_BUSY:

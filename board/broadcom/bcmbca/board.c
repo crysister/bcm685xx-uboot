@@ -42,6 +42,45 @@ static void bcm6856_gpio_init_input(unsigned int pin)
 
 	clrbits_32((void __iomem *)BCM6856_GPIO_DIR(bank), bit);
 }
+
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+void hg5382a3_bca_leds_init(void)
+{
+	static const unsigned int per_led_pins[] = {
+		48, 49, 50, 52, 53, 56, 57, 59
+	};
+	static const unsigned int bits[] = { 3, 4, 5, 7, 8, 11, 12, 14 };
+	unsigned int i;
+	u32 mask = 0;
+
+	for (i = 0; i < ARRAY_SIZE(per_led_pins); i++)
+		bcm6856_set_pinmux(per_led_pins[i], BCM6856_PINMUX_PER_LED_FUNC);
+
+	for (i = 0; i < ARRAY_SIZE(bits); i++) {
+		unsigned int b = bits[i];
+		u32 sh = (b & 7U) * 4U;
+		u32 v;
+
+		mask |= BIT(b);
+		/* Flash rate = 0 (solid / timer-controlled) */
+		v = readl((void __iomem *)(BCM6856_LED_FLASH_RATE1 + (b >> 3) * 4));
+		writel(v & ~(0xfU << sh),
+		       (void __iomem *)(BCM6856_LED_FLASH_RATE1 + (b >> 3) * 4));
+		/* Full brightness = 9 */
+		v = readl((void __iomem *)(BCM6856_LED_BRIGHT1 + (b >> 3) * 4));
+		writel((v & ~(0xfU << sh)) | (9U << sh),
+		       (void __iomem *)(BCM6856_LED_BRIGHT1 + (b >> 3) * 4));
+	}
+
+	/* Software mode (HW_LED_EN=0), active-low polarity (bit=0), all off. */
+	writel(0x0aU, (void __iomem *)BCM6856_LED_GLB_CTRL);
+	writel(0, (void __iomem *)BCM6856_LED_HW_EN);
+	writel(0, (void __iomem *)BCM6856_LED_SER_POL);
+	clrbits_32((void __iomem *)BCM6856_LED_MASK, mask);
+	clrbits_32((void __iomem *)BCM6856_LED_PAR_POL, mask);
+	clrbits_32((void __iomem *)BCM6856_LED_SW_DATA, mask);
+}
+#endif
 #endif
 
 int board_init(void)
@@ -81,6 +120,7 @@ int board_init(void)
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_POWER, false);
 #if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_USB2, true);
+	hg5382a3_bca_leds_init();
 #else
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_PON, true);
 	bcm6856_gpio_init_output(TEWA_GPIO_LED_LOS, true);
@@ -96,6 +136,10 @@ int board_init(void)
 
 	/* Quick 1-pass marquee sweep while continuously sampling Reset button. */
 	tewa_led_boot_sweep();
+#if defined(CONFIG_TARGET_FIBERHOME_HG5382A3)
+	/* Keep a smooth left-to-right marquee running during bootdelay. */
+	tewa_led_apply(TEWA_LED_IDLE);
+#endif
 #endif
 	return 0;
 }

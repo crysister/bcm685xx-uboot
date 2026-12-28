@@ -1035,6 +1035,13 @@ static int rtl8221b_init(void)
 	if (ret)
 		printf("HG5382A3 RTL8221B: AN config failed (%d)\n", ret);
 
+	/* Front-panel LAN1 LED is PHY LED0: show 10/100/1G/2.5G link + activity. */
+	(void)rtl8221b_vend2_wr(0xd032U, 0x00a7U);
+	(void)rtl8221b_vend2_rd(0xd040U, &v);
+	(void)rtl8221b_vend2_wr(0xd040U, (v & ~BIT(5)) | BIT(0));
+	(void)rtl8221b_vend2_rd(0xd044U, &v);
+	(void)rtl8221b_vend2_wr(0xd044U, (v & ~BIT(0)) | BIT(4));
+
 	printf("HG5382A3 RTL8221B: 2.5G PHY ready on MDIO 7 (id=%04x:%04x)\n",
 	       id1, id2);
 	return 0;
