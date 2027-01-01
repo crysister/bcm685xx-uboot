@@ -163,7 +163,11 @@ static void tewa_http_info(struct http_json *json)
 		json_printf(json, ",\"board_id\":\"fiberhome-hg5382a3\",\"board_name\":\"FiberHome HG5382A3\"");
 		json_printf(json, ",\"soc\":\"BCM68560_B1\",\"boot_cmd\":\"bcm_boot\"");
 		json_printf(json, ",\"led_count\":8,\"supports_rebuild\":true,\"supports_dualboot_stock\":false");
-		json_printf(json, ",\"supports_return_to_stock\":true,\"supports_stock_direct\":false,\"supports_uboot_update\":true");
+#ifdef CONFIG_BCM685XX_BOOTFS_DIRECT
+		json_printf(json, ",\"supports_return_to_stock\":false,\"supports_stock_direct\":false,\"supports_uboot_update\":true,\"bootfs_direct\":true");
+#else
+		json_printf(json, ",\"supports_return_to_stock\":true,\"supports_stock_direct\":false,\"supports_uboot_update\":true,\"bootfs_direct\":false");
+#endif
 		json_printf(json, ",\"hg_layout_expanded\":%s", expanded ? "true" : "false");
 		json_printf(json, ",\"stock_os_vols\":[\"rootfs1\",\"rootfs2\",\"felix1\",\"felix2\"]");
 		json_printf(json, ",\"stock_restore_vols\":[{\"name\":\"rootfs1\",\"vol_id\":4,\"desc\":\"原厂主根文件系统\"},{\"name\":\"felix1\",\"vol_id\":7,\"desc\":\"原厂应用卷 1\"},{\"name\":\"rootfs2\",\"vol_id\":6,\"desc\":\"原厂备槽根文件系统\"},{\"name\":\"felix2\",\"vol_id\":8,\"desc\":\"原厂应用卷 2\"}]");
@@ -595,6 +599,103 @@ static bool tewa_mem_contains(const u8 *haystack, size_t hlen,
 	return false;
 }
 
+#ifdef CONFIG_BCM685XX_BOOTFS_DIRECT
+/*
+ * Direct-bootfs1 build: the "Update custom U-Boot" page uploads a replacement
+ * `bootfs1` FIT (ATF + our PIE U-Boot + fdt) which is written *in place* into
+ * the existing static UBI volume `bootfs1` (keeping its reserved PEBs and
+ * never touching bootfs2 / metadata1/2).
+ */
+static int tewa_http_install_bootfs1(ulong addr, size_t size, bool bl2,
+				     void (*service)(void))
+{
+	static const char vol_name[] = "bootfs1";
+	struct ubi_device *ubi;
+	const void *data;
+	int ret;
+
+	if (bl2) {
+		puts("Primary loader / BL2 update is prohibited on FLD-secure BCM68560 boards.\n");
+		return -EPERM;
+	}
+	if (!size || !tewa_http_upload_safe(addr, size))
+		return -EINVAL;
+
+	data = map_sysmem(addr, size);
+	if (fit_check_format(data, size)) {
+		puts("Uploaded image is not a valid FIT (expected a bootfs1 FIT: ATF + U-Boot + fdt).\n");
+		puts("Direct-bootfs1 build: upload bootfs1-direct.fit (scripts/mk-bcm685xx-bootfs.sh), not u-boot.bin.\n");
+		unmap_sysmem(data);
+		return -EINVAL;
+	}
+	/*
+	 * Guard against uploading the wrong FIT (e.g. openwrt.itb): bootfs1 must
+	 * contain an "uboot" image and an "atf" loadable, i.e. our bootfs1 FIT.
+	 */
+	if (fit_image_get_node(data, "uboot") < 0) {
+		puts("Refusing: FIT has no /images/uboot node - this is not a bootfs1 FIT.\n");
+		unmap_sysmem(data);
+		return -EINVAL;
+	}
+
+	ret = tewa_ubi_attach_image();
+	if (ret)
+		goto out_unmap;
+
+	ubi = ubi_devices[0];
+	if (!ubi || ubi->ro_mode) {
+		ret = -EROFS;
+		goto out_unmap;
+	}
+	if (!ubi_volume_exists(vol_name)) {
+		printf("Refusing: UBI volume '%s' does not exist.\n", vol_name);
+		ret = -ENOENT;
+		goto out_unmap;
+	}
+
+	/* Must fit in the existing static volume (its reserved PEBs do not change). */
+	{
+		size_t rsvd_bytes = 0;
+
+		if (ubi_volume_get_size(vol_name, NULL, &rsvd_bytes) ||
+		    !rsvd_bytes || size > rsvd_bytes) {
+			printf("Refusing: bootfs1 volume has %zu bytes available, image needs %zu.\n",
+			       rsvd_bytes, size);
+			ret = -ENOSPC;
+			goto out_unmap;
+		}
+	}
+
+	if (service)
+		service();
+
+	ret = tewa_ubi_norm_err(ubi_volume_write((char *)vol_name,
+						 (void *)data, 0, size));
+	if (ret) {
+		printf("Writing '%s' failed (%d).\n", vol_name, ret);
+		goto out_unmap;
+	}
+
+	if (service)
+		service();
+
+	ret = tewa_volume_verify(vol_name, data, size, service);
+	if (ret) {
+		printf("Readback verification of '%s' failed (%d).\n",
+		       vol_name, ret);
+		goto out_unmap;
+	}
+
+	printf("Updated '%s' static volume (%zu bytes, verified; bootfs2 untouched).\n",
+	       vol_name, size);
+	ret = 0;
+
+out_unmap:
+	unmap_sysmem(data);
+	return ret;
+}
+#endif /* CONFIG_BCM685XX_BOOTFS_DIRECT */
+
 static int tewa_http_install_loader(ulong addr, size_t size, bool bl2,
 				    void (*service)(void))
 {
@@ -611,6 +712,10 @@ static int tewa_http_install_loader(ulong addr, size_t size, bool bl2,
 		puts("Primary loader / BL2 update is prohibited on FLD-secure BCM68560 boards.\n");
 		return -EPERM;
 	}
+
+#ifdef CONFIG_BCM685XX_BOOTFS_DIRECT
+	return tewa_http_install_bootfs1(addr, size, bl2, service);
+#endif
 
 	if (size < TEWA_UBOOT_MIN_SIZE || size > TEWA_UBOOT_MAX_SIZE ||
 	    !tewa_http_upload_safe(addr, size)) {

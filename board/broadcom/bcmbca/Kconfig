@@ -130,6 +130,19 @@ config BCM685XX_BOARD_FIBERHOME_HG5382A3
 	  Reset button latch, GPIO 13 2.5G RTL8221B reset, FLD-safe dual-boot
 	  (OpenWrt / stock), 64 KiB factory validation, and Web Recovery hooks.
 
+config BCM685XX_BOOTFS_DIRECT
+	bool "Boot directly from bootfs1 (replaces the stock OEM U-Boot FIT)"
+	depends on BCM685XX_BOARD_BCM6856_FLD
+	help
+	  This U-Boot is packed into the `bootfs1` UBI volume FIT (next to the
+	  stock ATF), so TPL/ATF load it directly instead of the stock OEM
+	  U-Boot.  There is no OEM U-Boot chain-load target any more, therefore:
+	    - the `uboot` UBI volume is not required for boot or UBI rebuild;
+	    - `STOK` (return-to-stock) handoff cannot work (no OEM U-Boot to
+	      run `sdk boot_img`); restore the stock FIT/volumes instead.
+	  Pairs with scripts/mk-bcm685xx-bootfs.sh and
+	  configs/fiberhome_hg5382a3_bootfs_defconfig.
+
 config BCM685XX_BOARD_SONY_G3000T
 	bool "Sony NSD-G3000T (BCM68580_B0 / MARINER) board support"
 	depends on BCM6858

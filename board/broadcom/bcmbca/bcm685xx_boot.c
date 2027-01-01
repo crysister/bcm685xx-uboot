@@ -1645,10 +1645,17 @@ int tewa_rebuild_ubi(void (*service)(void))
 	 * TPL boot chain and persisted custom U-Boot are intact.
 	 */
 	if (!ubi_volume_exists("metadata1") || !ubi_volume_exists("metadata2") ||
-	    (!ubi_volume_exists("bootfs1") && !ubi_volume_exists("bootfs2")) ||
-	    !ubi_volume_exists(bcm_vol_uboot())) {
+	    (!ubi_volume_exists("bootfs1") && !ubi_volume_exists("bootfs2"))
+#ifndef CONFIG_BCM685XX_BOOTFS_DIRECT
+	    || !ubi_volume_exists(bcm_vol_uboot())
+#endif
+	    ) {
+#ifndef CONFIG_BCM685XX_BOOTFS_DIRECT
 		printf("Refusing UBI rebuild: core FLD boot volumes (metadata1/2, bootfs1/2) or %s missing.\n",
 		       bcm_vol_uboot());
+#else
+		puts("Refusing UBI rebuild: core FLD boot volumes (metadata1/2, bootfs1/2) missing.\n");
+#endif
 		return -EPERM;
 	}
 
@@ -1950,6 +1957,18 @@ int tewa_boot_stock(bool permanent)
 {
 	u32 mode = permanent ? TEWA_MODE_STOCK_PERM : TEWA_MODE_STOCK_ONCE;
 	int ret;
+
+#ifdef CONFIG_BCM685XX_BOOTFS_DIRECT
+	/*
+	 * Our U-Boot *is* the bootfs1 U-Boot now: there is no stock OEM U-Boot
+	 * left to chain into (`sdk boot_img`), so returning to stock by cookie
+	 * is impossible.  The user must restore the stock bootfs1 FIT and the
+	 * stock rootfs volumes (whole-flash restore / per-volume restore).
+	 */
+	puts("Direct-bootfs1 build: OEM U-Boot is gone, so STOK handoff is unavailable.\n");
+	puts("Restore the stock bootfs1 FIT + stock rootfs volumes (whole-flash or per-volume restore) instead.\n");
+	return -EOPNOTSUPP;
+#endif
 
 #ifdef CONFIG_BCM685XX_BOARD_FIBERHOME_HG5382A3
 	if (!permanent) {
