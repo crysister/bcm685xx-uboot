@@ -50,6 +50,7 @@ export CROSS_COMPILE=/path/to/aarch64-openwrt-linux-
 # Build a single board:
 ./scripts/build-bcm685xx.sh tewa-1108v
 ./scripts/build-bcm685xx.sh fiberhome-hg5382a3
+./scripts/build-bcm685xx.sh fiberhome-hg5382a3-bootfs   # replaces stock bootfs1 U-Boot
 ./scripts/build-bcm685xx.sh sony-g3000t
 ./scripts/build-bcm685xx.sh sony-g3000t-vmlinux
 
@@ -58,6 +59,29 @@ export CROSS_COMPILE=/path/to/aarch64-openwrt-linux-
 ```
 
 Output binaries and checksums: `output/<board>/{u-boot.bin,u-boot.dtb,SHA256SUMS}`.
+
+## FiberHome HG5382A3: direct bootfs1 replacement (optional)
+
+`fiberhome_hg5382a3_bootfs_defconfig` (`-bootfs` build target) enables
+`CONFIG_BCM685XX_BOOTFS_DIRECT=y`: the PIE U-Boot is packed into the `bootfs1`
+FIT itself (next to the stock ATF) and loaded by TPL/ATF at `0x01000000`, so
+the stock OEM U-Boot never runs.  The `uboot` UBI volume (vol 20) is no longer
+required; Web Recovery writes a replacement `bootfs1` FIT in place; `STOK`
+return-to-stock handoff and the OEM UDP 13456 rescue channel are unavailable
+(restore the stock `bootfs1` FIT + stock rootfs to go back).  The 164 -> 253
+MiB expansion is the same one-click Web Recovery UBI rebuild as the default
+build (`tewa_rebuild_ubi()` -> `hg5382a3_expand_to_253m()`).
+
+```sh
+./scripts/build-bcm685xx.sh fiberhome-hg5382a3-bootfs
+./scripts/mk-bcm685xx-bootfs.sh mtd7_bootfs1.bin \
+    output/fiberhome-hg5382a3-bootfs/u-boot.bin bootfs1.fit
+```
+
+The packer reuses `atf`, `fdt_uboot` and `fdt_968560REF` from the stock
+`bootfs1` backup and puts our U-Boot at `load/entry = 0x01000000`.  Write it
+with `ubiupdatevol /dev/ubi0_3 bootfs1.fit` or the Web Recovery "update custom
+U-Boot" page.  Keep the stock `bootfs2` and your `mtd7_bootfs1.bin` backup.
 
 ## License
 

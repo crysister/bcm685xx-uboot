@@ -10,7 +10,7 @@ set -eu
 usage()
 {
 	cat >&2 <<'EOF'
-usage: build-bcm685xx.sh <tewa-1108v|fiberhome-hg5382a3|sony-g3000t|sony-g3000t-vmlinux|all>
+usage: build-bcm685xx.sh <tewa-1108v|fiberhome-hg5382a3|fiberhome-hg5382a3-bootfs|sony-g3000t|sony-g3000t-vmlinux|all>
 
 Environment:
   CROSS_COMPILE   AArch64 toolchain prefix (e.g. aarch64-openwrt-linux-)
@@ -43,6 +43,10 @@ build_one()
 		board="fiberhome-hg5382a3"
 		defconfig="fiberhome_hg5382a3_defconfig"
 		;;
+	fiberhome-hg5382a3-bootfs|hg5382a3-bootfs)
+		board="fiberhome-hg5382a3-bootfs"
+		defconfig="fiberhome_hg5382a3_bootfs_defconfig"
+		;;
 	sony-g3000t)
 		defconfig="sony_g3000t_defconfig"
 		;;
@@ -73,7 +77,7 @@ build_one()
 }
 
 if [ "$target" = "all" ]; then
-	for b in tewa-1108v fiberhome-hg5382a3 sony-g3000t sony-g3000t-vmlinux; do
+	for b in tewa-1108v fiberhome-hg5382a3 fiberhome-hg5382a3-bootfs sony-g3000t sony-g3000t-vmlinux; do
 		build_one "$b"
 	done
 else

@@ -766,10 +766,20 @@ function renderDevice(d){
  text('envBootcmdBtn','恢复默认 bootcmd ('+bootCmd+')');
  text('btnBootcmdDefault','恢复默认 bootcmd ('+bootCmd+')');
  text('fwTargetWarn','固件必须适用于 '+bName+' ('+soc+' ARM64)');
- text('ubootSub','更新第二阶段定制 U-Boot（UBI 卷 '+ubootVol+'）');
- text('ubootSecHeading','定制 U-Boot 镜像（u-boot.bin → '+ubootVol+' 卷）');
- text('ubootSecHelp','请选择适用于 '+bName+' 的第二阶段定制 PIE u-boot.bin。');
- text('ubootTargetWarn','请确认上传的 u-boot.bin 为 '+bName+' 定制编译版本');
+ if(d.bootfs_direct){
+  el('ubootFile').setAttribute('accept', '.fit');
+  text('ubootSub','更新 bootfs1 FIT（ATF + 定制 U-Boot + fdt）');
+  text('ubootSecHeading','bootfs1 FIT 镜像（bootfs1.fit → bootfs1 卷）');
+  text('ubootSecHelp','请选择由 scripts/mk-bcm685xx-bootfs.sh 生成的 bootfs1 FIT（含 atf / uboot / fdt_968560REF）。写入后原位更新 bootfs1 静态卷并回读校验；bootfs2 与 metadata1/2 不会被动。');
+  text('ubootTargetWarn','请确认上传的是 '+bName+' 的 bootfs1 FIT（不是 u-boot.bin）；写坏将无法启动，需用 SPL 菜单 r 切 bootfs2 或串口恢复。');
+  text('ubootProtHint1','本操作仅原位更新 '+ubiPart+' UBI 分区中已存在的 bootfs1 静态卷（保留其预留 PEB，不经删除/重建），执行 FIT 校验 + 写后回读校验');
+ }else{
+  el('ubootFile').setAttribute('accept', '.bin,.img');
+  text('ubootSub','更新第二阶段定制 U-Boot（UBI 卷 '+ubootVol+'）');
+  text('ubootSecHeading','定制 U-Boot 镜像（u-boot.bin → '+ubootVol+' 卷）');
+  text('ubootSecHelp','请选择适用于 '+bName+' 的第二阶段定制 PIE u-boot.bin。');
+  text('ubootTargetWarn','请确认上传的 u-boot.bin 为 '+bName+' 定制编译版本');
+ }
  text('ubiListHeading','UBI 卷列表（'+ubiPart+'）');
  text('ubiProtFoot','核心引导卷（'+[...CORE_LOCKED].join('、')+'）永远不可删改，彻底杜绝变砖');
  text('rebuildKeepLine','永久锁定保留：'+[...CORE_LOCKED].join('、')+' 以及已导入的 factory 卷（若尚未导入则自动创建 64 KiB 空 factory 卷）');
@@ -1117,10 +1127,10 @@ fw.go.onclick=()=>run(async()=>{
  logLine('正在写入 owrt 固件卷并校验…');
  await task({operation:'flash',upload_id:id});
 });
-const ub=mountFlow(el('ubootFile'),'写入 '+ubootVol+' 卷');
+const ub=mountFlow(el('ubootFile'),devInfo.bootfs_direct?'写入 bootfs1 卷':'写入 '+ubootVol+' 卷');
 ub.go.onclick=()=>run(async()=>{
  const id=ub.take();
- logLine('正在更新 '+ubootVol+' 定制引导卷并校验…');
+ logLine(devInfo.bootfs_direct?'正在写入 bootfs1 FIT 并回读校验…':'正在更新 '+ubootVol+' 定制引导卷并校验…');
  await task({operation:'flash-uboot',upload_id:id});
 });
 
